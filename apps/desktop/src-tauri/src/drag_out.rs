@@ -15,7 +15,7 @@ use windows::Win32::System::Ole::{
 };
 use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
-use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHCreateDataObject};
+use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFindLastID, ILFree, SHCreateDataObject};
 
 use crate::ssh::error::SshError;
 
@@ -62,30 +62,60 @@ pub fn drag_out_files(hwnd: isize, paths: &[String]) -> Result<DragOutOutcome, S
         return Err(SshError::invalid_input("没有可拖出的文件"));
     }
     unsafe {
-        let mut pidls: Vec<*const ITEMIDLIST> = Vec::new();
+        let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+        let parent_of = |p: &str| -> String {
+            std::path::Path::new(p)
+                .parent()
+                .map(|d| d.to_string_lossy().to_string())
+                .unwrap_or_default()
+        };
+        let parent = parent_of(&paths[0]);
+        if paths.iter().any(|p| parent_of(p) != parent) {
+            return Err(SshError::invalid_input("拖出项必须位于同一目录"));
+        }
+        let parent_wide = wide(&parent);
+        let parent_pidl = ILCreateFromPathW(PCWSTR(parent_wide.as_ptr()));
+        if parent_pidl.is_null() {
+            return Err(SshError::transfer_failed(format!("无法创建父目录拖拽项：{parent}")));
+        }
+        let mut fulls: Vec<*mut ITEMIDLIST> = Vec::new();
+        let mut children: Vec<*const ITEMIDLIST> = Vec::new();
         for p in paths {
-            let wide: Vec<u16> = p.encode_utf16().chain(std::iter::once(0)).collect();
-            let pidl = ILCreateFromPathW(PCWSTR(wide.as_ptr()));
-            if pidl.is_null() {
-                for prev in &pidls {
-                    ILFree(Some(*prev));
+            let w = wide(p);
+            let full = ILCreateFromPathW(PCWSTR(w.as_ptr()));
+            if full.is_null() {
+                for f in &fulls {
+                    ILFree(Some(*f));
                 }
+                ILFree(Some(parent_pidl));
                 return Err(SshError::transfer_failed(format!("无法创建拖拽项：{p}")));
             }
-            pidls.push(pidl);
+            children.push(ILFindLastID(full));
+            fulls.push(full);
         }
 
-        // SHCreateDataObject 会复制 PIDL 快照；无论成败都先释放原始 PIDL，避免泄漏。
-        let data = SHCreateDataObject(None, Some(&pidls), None);
-        for pidl in &pidls {
-            ILFree(Some(*pidl));
-        }
-        let data: IDataObject =
-            data.map_err(|_| SshError::transfer_failed("创建拖拽数据对象失败"))?;
+        // SHCreateDataObject 需要「父目录 PIDL + 相对子 PIDL」；绝对 PIDL + None 会产出
+        // 空数据对象（0 格式），目标全程显示禁止落下。子 PIDL 指向 full 内部，
+        // full 与 parent 必须活到拖拽结束再释放。
+        let data = SHCreateDataObject(Some(parent_pidl), Some(&children), None);
+        let data: IDataObject = match data {
+            Ok(d) => d,
+            Err(e) => {
+                for f in &fulls {
+                    ILFree(Some(*f));
+                }
+                ILFree(Some(parent_pidl));
+                return Err(SshError::transfer_failed(format!("创建拖拽数据对象失败：{e}")));
+            }
+        };
 
         let source: IDropSource = CopyDropSource.into();
         let mut effect = DROPEFFECT_COPY;
         let hr = DoDragDrop(&data, &source, DROPEFFECT_COPY, &mut effect);
+        for f in &fulls {
+            ILFree(Some(*f));
+        }
+        ILFree(Some(parent_pidl));
         if hr == DRAGDROP_S_DROP {
             return Ok(DragOutOutcome::Dropped);
         }

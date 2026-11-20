@@ -250,7 +250,7 @@ export interface WriteEvent {
   active: boolean;
 }
 
-export type WriteKind = 'mkdir' | 'upload' | 'rename' | 'delete' | 'chmod';
+export type WriteKind = 'mkdir' | 'upload' | 'upload-dir' | 'rename' | 'delete' | 'chmod';
 
 export interface WritePreviewInput {
   serverId: string;

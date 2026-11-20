@@ -118,6 +118,217 @@ pub fn build_preview(
     }
 }
 
+pub const UPLOAD_DIR_OP: &str = "fs.upload-dir";
+pub const UPLOAD_DIR_ROLLBACK_OP: &str = "fs.upload-dir.rollback";
+
+/// 目录上传预览：列出冲突 / 新增顶层项；覆盖策略且存在冲突时不可逆。
+pub fn build_upload_dir_preview(
+    preview_id: String,
+    dir: &str,
+    report: &crate::ssh::sftp::archive::ArchiveReport,
+    conflicts: &[String],
+    new_top_level: &[String],
+    policy: &str,
+    expires_at_ms: i64,
+) -> WritePreview {
+    let irreversible = policy == "overwrite" && !conflicts.is_empty();
+    let impact = format!(
+        "向 {} 解压 {} 个文件（{} 字节）；冲突 {} 项，策略：{}",
+        dir,
+        report.file_count,
+        report.total_bytes,
+        conflicts.len(),
+        if policy == "overwrite" { "覆盖" } else { "跳过已存在" }
+    );
+    let rollback = if new_top_level.is_empty() {
+        "无可回滚的新增项".to_string()
+    } else {
+        format!("回滚将删除新增顶层项：{}", new_top_level.join(", "))
+    };
+    build_preview(
+        preview_id,
+        "upload-dir",
+        dir,
+        "上传目录并解压",
+        dir,
+        impact,
+        &rollback,
+        irreversible,
+        serde_json::json!({
+            "entries": report.entries,
+            "conflicts": conflicts,
+            "newTopLevel": new_top_level,
+            "fileCount": report.file_count,
+            "totalBytes": report.total_bytes,
+            "policy": policy,
+        }),
+        expires_at_ms,
+    )
+}
+
+/// 目录上传执行：上传 tar.gz → 远端解压 → 删除临时包 → 审计。
+/// 覆盖掉的已有内容不可恢复；回滚只删除新增顶层项。
+#[allow(clippy::too_many_arguments)]
+pub async fn execute_upload_dir(
+    state: &AppState,
+    db: &Database,
+    server_id: &str,
+    dir: &str,
+    archive_path: &str,
+    policy: &str,
+    new_top_level: &[String],
+    file_count: usize,
+    total_bytes: u64,
+    permit_source: &str,
+    transfer_id: &str,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    mut progress: impl FnMut(WriteProgress),
+) -> Result<WriteResult, SshError> {
+    let started = Instant::now();
+    let server_name = db
+        .server_name(server_id)
+        .unwrap_or_else(|_| server_id.to_string());
+    let tmp = format!("{}/.lg-upload-{}.tar.gz", dir.trim_end_matches('/'), transfer_id);
+    let params = serde_json::json!({
+        "dir": dir, "fileCount": file_count, "totalBytes": total_bytes,
+        "policy": policy, "newTopLevel": new_top_level,
+    })
+    .to_string();
+    let client = client::acquire(state, server_id).await?;
+    let up = crate::ssh::sftp::transfer::upload_file(
+        &client,
+        std::path::Path::new(archive_path),
+        &tmp,
+        transfer_id,
+        &cancel,
+        |sent, total| {
+            progress(WriteProgress {
+                file_index: 0,
+                file_name: "目录压缩包".to_string(),
+                transferred: sent,
+                total,
+                done: 0,
+                failed: 0,
+            });
+        },
+    )
+    .await;
+    match up {
+        Ok(crate::ssh::sftp::transfer::TransferOutcome::Canceled { .. }) => {
+            let _ = client.remove_file(&tmp).await;
+            let _ = std::fs::remove_file(archive_path);
+            return Err(SshError::transfer_failed("上传已取消"));
+        }
+        Err(e) => {
+            let _ = client.remove_file(&tmp).await;
+            let _ = std::fs::remove_file(archive_path);
+            return Err(e);
+        }
+        Ok(_) => {}
+    }
+    let handle = client::session_handle(state, server_id).await?;
+    let elevated = crate::ssh::session::elevation_of(state, server_id)
+        .await
+        .files_path()
+        .is_some();
+    let extract = format!(
+        "tar -C {} -xzf {} {}",
+        crate::ssh::sftp::path::shell_quote(dir),
+        crate::ssh::sftp::path::shell_quote(&tmp),
+        if policy == "skip" { "--keep-old-files" } else { "" }
+    );
+    let exec = crate::ssh::sampler::exec_script(
+        &handle,
+        &extract,
+        std::time::Duration::from_secs(120),
+        64 * 1024,
+        elevated,
+    )
+    .await;
+    let _ = client.remove_file(&tmp).await;
+    let _ = std::fs::remove_file(archive_path);
+    match exec {
+        Ok(_) => {
+            let audit_id = record(
+                db,
+                server_id,
+                &server_name,
+                UPLOAD_DIR_OP,
+                &params,
+                "success",
+                started,
+                permit_source,
+                None,
+            )
+            .map_err(|audit| audit_lost_after_success("目录已解压", &audit))?;
+            Ok(WriteResult { audit_id, path: dir.to_string() })
+        }
+        Err(e) => {
+            let _ = record(
+                db,
+                server_id,
+                &server_name,
+                UPLOAD_DIR_OP,
+                &params,
+                "failed",
+                started,
+                permit_source,
+                None,
+            );
+            Err(e)
+        }
+    }
+}
+
+/// 目录上传回滚：仅删除预览标记为新增的顶层项；不恢复被覆盖内容。
+pub async fn rollback_upload_dir(
+    state: &AppState,
+    db: &Database,
+    server_id: &str,
+    dir: &str,
+    new_top_level: &[String],
+    permit_source: &str,
+    audit_id: i64,
+) -> Result<WriteResult, SshError> {
+    let started = Instant::now();
+    let handle = client::session_handle(state, server_id).await?;
+    let elevated = crate::ssh::session::elevation_of(state, server_id)
+        .await
+        .files_path()
+        .is_some();
+    for name in new_top_level {
+        let target = join_target(dir, name)?;
+        let script = format!(
+            "rm -rf -- {}",
+            crate::ssh::sftp::path::shell_quote(&target)
+        );
+        crate::ssh::sampler::exec_script(
+            &handle,
+            &script,
+            std::time::Duration::from_secs(60),
+            16 * 1024,
+            elevated,
+        )
+        .await?;
+    }
+    let server_name = db
+        .server_name(server_id)
+        .unwrap_or_else(|_| server_id.to_string());
+    let params = serde_json::json!({ "dir": dir, "newTopLevel": new_top_level }).to_string();
+    let new_id = record(
+        db,
+        server_id,
+        &server_name,
+        UPLOAD_DIR_ROLLBACK_OP,
+        &params,
+        "success",
+        started,
+        permit_source,
+        Some(audit_id),
+    )?;
+    Ok(WriteResult { audit_id: new_id, path: dir.to_string() })
+}
+
 pub fn build_mkdir_preview(preview_id: String, path: &str, expires_at_ms: i64) -> WritePreview {
     build_preview(
         preview_id,
@@ -242,7 +453,7 @@ pub fn build_chmod_preview(
 }
 
 pub fn rollback_block_reason(row: &AuditRow, has_rollback: bool) -> Option<&'static str> {
-    let supported = matches!(row.op.as_str(), MKDIR_OP | RENAME_OP | CHMOD_OP | UPLOAD_OP)
+    let supported = matches!(row.op.as_str(), MKDIR_OP | RENAME_OP | CHMOD_OP | UPLOAD_OP | UPLOAD_DIR_OP)
         || matches!(
             row.op.as_str(),
             "docker.container.start"
@@ -1143,6 +1354,25 @@ pub(crate) async fn rollback_upload(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upload_dir_preview_overwrite_conflict_irreversible() {
+        let report = crate::ssh::sftp::archive::ArchiveReport {
+            file_count: 2,
+            total_bytes: 10,
+            entries: vec!["d/a".to_string(), "d/b".to_string()],
+        };
+        let overwrite = build_upload_dir_preview(
+            "id".to_string(), "/target", &report, &["d".to_string()], &[], "overwrite", 0,
+        );
+        assert!(overwrite.irreversible);
+        assert_eq!(overwrite.kind, "upload-dir");
+        let skip = build_upload_dir_preview(
+            "id".to_string(), "/target", &report, &[], &["d".to_string()], "skip", 0,
+        );
+        assert!(!skip.irreversible);
+        assert!(skip.rollback.contains("d"));
+    }
 
     #[test]
     fn accepts_plain_names_and_trims() {

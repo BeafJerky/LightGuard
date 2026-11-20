@@ -384,6 +384,54 @@ pub async fn write_preview(
                 expires_at_ms,
             ))
         }
+        "upload-dir" => {
+            let dir = payload_str(&payload, "dir")?;
+            let archive_path = payload_str(&payload, "archivePath")?;
+            let policy = payload.get("policy").and_then(Value::as_str).unwrap_or("skip");
+            if policy != "skip" && policy != "overwrite" {
+                return Err(SshError::preview_failed("目录冲突策略只支持 skip / overwrite"));
+            }
+            let dir = client::canonicalize(state.inner(), &server_id, dir)
+                .await
+                .map_err(preview_failed)?;
+            let report = crate::ssh::sftp::archive::inspect_archive(std::path::Path::new(archive_path))
+                .map_err(|e| SshError::preview_failed(e.to_string()))?;
+            if report.file_count > 2000 || report.total_bytes > 2 * 1024 * 1024 * 1024 {
+                return Err(SshError::preview_failed("目录内容超过上限"));
+            }
+            let mut top: Vec<String> = Vec::new();
+            for entry in &report.entries {
+                let first = entry.split('/').next().unwrap_or("");
+                if !first.is_empty() && !top.contains(&first.to_string()) {
+                    top.push(first.to_string());
+                }
+            }
+            let mut conflicts = Vec::new();
+            let mut new_top = Vec::new();
+            for name in &top {
+                let target = write::join_target(&dir, name)?;
+                if client::try_exists(state.inner(), &server_id, &target)
+                    .await
+                    .map_err(preview_failed)?
+                {
+                    conflicts.push(name.clone());
+                } else {
+                    new_top.push(name.clone());
+                }
+            }
+            let preview_id = guard.store_preview(
+                &server_id,
+                write::UPLOAD_DIR_OP,
+                serde_json::json!({
+                    "dir": dir, "archivePath": archive_path, "policy": policy,
+                    "newTopLevel": new_top, "fileCount": report.file_count, "totalBytes": report.total_bytes,
+                }),
+            );
+            let expires_at_ms = crate::alerts::now_ms() + PREVIEW_TTL.as_millis() as i64;
+            Ok(write::build_upload_dir_preview(
+                preview_id, &dir, &report, &conflicts, &new_top, policy, expires_at_ms,
+            ))
+        }
         other => Err(SshError::invalid_input(format!("不支持的写操作：{other}"))),
     }
 }
@@ -525,6 +573,49 @@ pub async fn write_execute(
             state.transfers.lock().await.remove(&transfer_id);
             outcome
         }
+        write::UPLOAD_DIR_OP => {
+            let p = &preview.payload;
+            let dir = p.get("dir").and_then(Value::as_str)
+                .ok_or_else(|| SshError::preview_failed("预览内容缺少目录"))?;
+            let archive_path = p.get("archivePath").and_then(Value::as_str)
+                .ok_or_else(|| SshError::preview_failed("预览内容缺少压缩包"))?;
+            let policy = p.get("policy").and_then(Value::as_str).unwrap_or("skip");
+            let new_top: Vec<String> = serde_json::from_value(
+                p.get("newTopLevel").cloned().unwrap_or(Value::Array(Vec::new())),
+            )
+            .unwrap_or_default();
+            let file_count = p.get("fileCount").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let total_bytes = p.get("totalBytes").and_then(Value::as_u64).unwrap_or(0);
+            let transfer_id = preview_id.clone();
+            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            state.transfers.lock().await.insert(
+                transfer_id.clone(),
+                crate::ssh::sftp::client::TransferHandle {
+                    server_id: preview.server_id.clone(),
+                    cancel: cancel.clone(),
+                },
+            );
+            let outcome = write::execute_upload_dir(
+                state.inner(),
+                &db,
+                &preview.server_id,
+                dir,
+                archive_path,
+                policy,
+                &new_top,
+                file_count,
+                total_bytes,
+                &permit_source,
+                &transfer_id,
+                cancel,
+                |progress| {
+                    let _ = on_event.send(progress);
+                },
+            )
+            .await;
+            state.transfers.lock().await.remove(&transfer_id);
+            outcome
+        }
         other => {
             return Err(SshError::preview_failed(format!(
                 "预览操作不受支持：{other}"
@@ -605,6 +696,30 @@ pub async fn write_rollback(
             path,
             overwrite,
             &permit_source,
+        )
+        .await;
+        drop(lock);
+        return outcome;
+    }
+
+    if row.op == write::UPLOAD_DIR_OP {
+        let value: Value = serde_json::from_str(&row.params)
+            .map_err(|_| SshError::invalid_input("审计记录缺少目录上传信息"))?;
+        let dir = value.get("dir").and_then(Value::as_str)
+            .ok_or_else(|| SshError::invalid_input("审计记录缺少目录目标"))?;
+        let new_top: Vec<String> = serde_json::from_value(
+            value.get("newTopLevel").cloned().unwrap_or(Value::Array(Vec::new())),
+        )
+        .unwrap_or_default();
+        if new_top.is_empty() {
+            return Err(SshError::invalid_input("该目录上传没有可回滚的新增项"));
+        }
+        let minutes = guard.require_permit(&row.server_id)?;
+        client::session_handle(state.inner(), &row.server_id).await?;
+        let lock = guard.begin_write(&row.server_id)?;
+        let permit_source = format!("unlock:{minutes}m");
+        let outcome = write::rollback_upload_dir(
+            state.inner(), &db, &row.server_id, dir, &new_top, &permit_source, audit_id,
         )
         .await;
         drop(lock);

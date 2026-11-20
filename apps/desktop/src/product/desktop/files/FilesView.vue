@@ -17,7 +17,8 @@ import DeleteDialog from './DeleteDialog.vue';
 import UploadDialog from './UploadDialog.vue';
 import UploadDirDialog from './UploadDirDialog.vue';
 import { useDragUpload } from './useDragUpload';
-import type { ArchiveReport } from '../../ssh';
+import { useDragOut } from './useDragOut';
+import type { ArchiveReport, DragOutEntry } from '../../ssh';
 import SearchPanel from './SearchPanel.vue';
 import { pathCrumbs, visibleCrumbs } from './breadcrumb';
 import {
@@ -396,6 +397,16 @@ const dragUpload = useDragUpload({
     files.notice.value = message;
   },
 });
+
+// 拖出下载：指针触发 → 准备临时文件 → OLE 拖出。
+const dragOut = useDragOut(props.server.id);
+function onDragOut(entries: FileEntry[]) {
+  const payload: DragOutEntry[] = entries.map((entry) => ({
+    path: entry.path,
+    kind: entry.targetKind ?? entry.kind,
+  }));
+  void dragOut.start(payload);
+}
 
 async function onSearchOpen(entry: FileEntry) {
   searchOpen.value = false;
@@ -828,6 +839,7 @@ onBeforeUnmount(() => {
             :offline="files.offline.value"
             @select="onRowSelect"
             @open="files.open"
+            @drag-out="onDragOut"
             @sort="files.toggleSort"
             @back="files.goUp()"
             @refresh="files.refresh()"
@@ -1014,6 +1026,12 @@ onBeforeUnmount(() => {
     />
     <div v-if="dragUpload.dragOver.value" class="lgfiles-dropzone" aria-hidden="true">
       松开以上传到当前目录
+    </div>
+    <div v-if="dragOut.preparing.value" class="lgfiles-dropzone is-preparing" role="status">
+      正在准备拖拽…
+      <template v-if="dragOut.progress.value">
+        {{ dragOut.progress.value.transferred }} B
+      </template>
     </div>
     <SearchPanel
       v-if="searchOpen"

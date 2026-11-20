@@ -7,7 +7,6 @@ export const ROUTE_TITLES: Record<Exclude<RouteName, 'desktop'>, string> = {
   alerts: '告警中心',
   connections: '连接记录',
   settings: '设置',
-  lab: '实验室',
 };
 
 export function routeTitle(name: Exclude<RouteName, 'desktop'>): string {
@@ -47,8 +46,6 @@ function parseHash(hash: string): Route {
     return tab ? { name: 'settings', tab } : { name: 'settings' };
   }
   if (parts[0] === 'desktop' && parts[1]) return { name: 'desktop', id: parts[1] };
-  // 临时拖出探针入口，仅开发构建可见（Task 1 Step 6 删除）。
-  if (parts[0] === 'lab' && import.meta.env.DEV) return { name: 'lab' };
   return { name: 'overview' };
 }
 

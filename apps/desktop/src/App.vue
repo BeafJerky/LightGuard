@@ -16,7 +16,6 @@ import OverviewPage from './product/OverviewPage.vue';
 import SettingsPage from './product/SettingsPage.vue';
 import UiHost from './product/UiHost.vue';
 import ServerDesktop from './product/desktop/ServerDesktop.vue';
-import DragProbe from './lab/DragProbe.vue';
 import { syncAutostart } from './product/desktop/autostart';
 import WindowFrame from './WindowFrame.vue';
 import ThemeSwitchOverlay from './ThemeSwitchOverlay.vue';
@@ -98,7 +97,6 @@ watch(
     <LgConfigProvider class="product-scope" :theme="theme" :scope="scope">
       <WindowFrame>
         <ServerDesktop v-if="desktopServer" :key="desktopServer.id" :server="desktopServer" />
-        <DragProbe v-else-if="page === 'lab'" />
         <ConsoleShell v-else>
           <OverviewPage v-if="page === 'overview'" />
           <AlertsPage v-else-if="page === 'alerts'" />

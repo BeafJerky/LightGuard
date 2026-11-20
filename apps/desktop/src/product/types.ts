@@ -307,7 +307,7 @@ export interface PersistedState {
   backup: BackupSummary | null;
 }
 
-export type RouteName = 'overview' | 'connections' | 'settings' | 'desktop' | 'alerts' | 'lab';
+export type RouteName = 'overview' | 'connections' | 'settings' | 'desktop' | 'alerts';
 
 export type SettingsTab = 'appearance' | 'general' | 'security' | 'alerts' | 'data';
 

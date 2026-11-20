@@ -1358,3 +1358,19 @@
 .lgfiles-favorites__item:hover {
   background: var(--lg-surface);
 }
+
+/* 拖入上传高亮遮罩：覆盖文件列表，提示松开上传。 */
+.lgfiles-dropzone {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--lg-primary);
+  border-radius: var(--lg-radius-md);
+  background: color-mix(in srgb, var(--lg-primary) 12%, transparent);
+  color: var(--lg-primary);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}

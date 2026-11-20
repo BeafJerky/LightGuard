@@ -219,6 +219,33 @@ async fn classify_drag_paths(
 }
 
 #[tauri::command]
+async fn prepare_upload_dir(
+    dirs: Vec<String>,
+) -> Result<serde_json::Value, ssh::error::SshError> {
+    let id = format!("upload-{}", crate::alerts::now_ms());
+    let dir = ssh::sftp::drag::drag_root().join(&id);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| ssh::error::SshError::transfer_failed(e.to_string()))?;
+    let out = dir.join("upload.tar.gz");
+    let paths: Vec<std::path::PathBuf> = dirs.iter().map(std::path::PathBuf::from).collect();
+    let report = tokio::task::spawn_blocking(move || {
+        let refs: Vec<&std::path::Path> = paths.iter().map(|p| p.as_path()).collect();
+        ssh::sftp::archive::compress_dirs(
+            &refs,
+            &out,
+            &ssh::sftp::archive::ArchiveLimits::default(),
+        )
+    })
+    .await
+    .map_err(|_| ssh::error::SshError::transfer_failed("压缩线程中断"))??;
+    Ok(serde_json::json!({
+        "archivePath": out.to_string_lossy(),
+        "transferId": id,
+        "report": report,
+    }))
+}
+
+#[tauri::command]
 async fn prepare_drag_out(
     app: tauri::AppHandle,
     state: tauri::State<'_, std::sync::Arc<ssh::state::AppState>>,
@@ -382,6 +409,7 @@ pub fn run() {
             ssh::sftp::commands::pick_download_dir,
             ssh::sftp::commands::pick_upload_paths,
             classify_drag_paths,
+            prepare_upload_dir,
             prepare_drag_out,
             drag_out_files,
             cleanup_drag_dir,

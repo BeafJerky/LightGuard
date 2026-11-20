@@ -282,6 +282,43 @@ export interface UploadSource {
   size: number;
 }
 
+export interface ArchiveReport {
+  fileCount: number;
+  totalBytes: number;
+  entries: string[];
+}
+
+export interface DragUploadItem {
+  path: string;
+  name: string;
+  size: number;
+  isDir: boolean;
+  fileCount: number;
+}
+
+export interface DragOutEntry {
+  path: string;
+  kind: FileKind;
+}
+
+export interface DragOutReady {
+  transferId: string;
+  localPaths: string[];
+  fellBackToArchive: boolean;
+}
+
+export interface PrepareUploadDirResult {
+  archivePath: string;
+  transferId: string;
+  report: ArchiveReport;
+}
+
+export interface PrepareDragOutInput {
+  serverId: string;
+  entries: DragOutEntry[];
+  onEvent: (event: TransferProgress) => void;
+}
+
 export interface WriteProgress {
   fileIndex: number;
   fileName: string;
@@ -495,6 +532,11 @@ export interface SshBackend {
   writeExecute(previewId: string, onEvent?: Channel<WriteProgress>): Promise<WriteResult>;
   writeRollback(auditId: number): Promise<WriteResult>;
   pickUploadPaths(): Promise<UploadSource[]>;
+  classifyDragPaths(paths: string[]): Promise<DragUploadItem[]>;
+  prepareUploadDir(dirs: string[]): Promise<PrepareUploadDirResult>;
+  prepareDragOut(input: PrepareDragOutInput): Promise<DragOutReady>;
+  dragOutFiles(transferId: string, paths: string[]): Promise<string>;
+  cleanupDragDir(transferId: string): Promise<void>;
   auditList(limit: number, offset: number): Promise<AuditEntry[]>;
   alertsList(filter: AlertFilterName, limit: number, offset: number): Promise<AlertsListResult>;
   alertsIgnore(alertId: number, reason: string, untilMs: number): Promise<void>;

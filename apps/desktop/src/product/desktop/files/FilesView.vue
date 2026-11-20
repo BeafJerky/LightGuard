@@ -15,6 +15,9 @@ import RenameDialog from './RenameDialog.vue';
 import PermissionDialog from './PermissionDialog.vue';
 import DeleteDialog from './DeleteDialog.vue';
 import UploadDialog from './UploadDialog.vue';
+import UploadDirDialog from './UploadDirDialog.vue';
+import { useDragUpload } from './useDragUpload';
+import type { ArchiveReport } from '../../ssh';
 import SearchPanel from './SearchPanel.vue';
 import { pathCrumbs, visibleCrumbs } from './breadcrumb';
 import {
@@ -329,6 +332,70 @@ async function onUploaded(count: number) {
   toast({ title: '已上传', message: `${count} 个文件`, tone: 'success' });
   await files.refresh();
 }
+
+// 拖入上传：文件走现有 UploadDialog，目录走 upload-dir；混合时先目录后文件。
+const uploadDirOpen = ref(false);
+const uploadDirArchive = ref('');
+const uploadDirTransferId = ref('');
+const uploadDirReport = ref<ArchiveReport>({ fileCount: 0, totalBytes: 0, entries: [] });
+const pendingFileBatch = ref<string[] | null>(null);
+
+async function openUploadPaths(paths: string[]) {
+  if (permit.value.locked) {
+    openPermitPanel();
+    return;
+  }
+  const items = await ssh.classifyDragPaths(paths);
+  uploadFiles.value = items
+    .filter((item) => !item.isDir)
+    .map((item) => ({ path: item.path, name: item.name, size: item.size }));
+  if (uploadFiles.value.length) uploadOpen.value = true;
+}
+
+async function openUploadDirs(dirs: string[]) {
+  if (permit.value.locked) {
+    openPermitPanel();
+    return;
+  }
+  try {
+    const prepared = await ssh.prepareUploadDir(dirs);
+    uploadDirArchive.value = prepared.archivePath;
+    uploadDirTransferId.value = prepared.transferId;
+    uploadDirReport.value = prepared.report;
+    uploadDirOpen.value = true;
+  } catch (caught) {
+    files.notice.value = String(caught);
+  }
+}
+
+function closeUploadDir() {
+  uploadDirOpen.value = false;
+  if (uploadDirTransferId.value) void ssh.cleanupDragDir(uploadDirTransferId.value);
+  uploadDirTransferId.value = '';
+  pendingFileBatch.value = null;
+}
+
+async function onDirUploaded(count: number) {
+  const queued = pendingFileBatch.value;
+  closeUploadDir();
+  toast({ title: '已上传目录', message: `${count} 个文件`, tone: 'success' });
+  await files.refresh();
+  if (queued?.length) await openUploadPaths(queued);
+}
+
+const dragUpload = useDragUpload({
+  active: computed(() => props.active),
+  dir: computed(() => files.currentPath.value),
+  serverId: props.server.id,
+  onFiles: (paths) => {
+    if (uploadDirOpen.value) pendingFileBatch.value = paths;
+    else void openUploadPaths(paths);
+  },
+  onDirs: (dirs) => void openUploadDirs(dirs),
+  onError: (message) => {
+    files.notice.value = message;
+  },
+});
 
 async function onSearchOpen(entry: FileEntry) {
   searchOpen.value = false;
@@ -931,6 +998,23 @@ onBeforeUnmount(() => {
       @need-permit="onWriteNeedPermit(closeUpload)"
       @view-audit="onViewAudit"
     />
+    <UploadDirDialog
+      v-if="uploadDirOpen"
+      :open="uploadDirOpen"
+      :server-id="server.id"
+      :server-name="server.name || server.id"
+      :dir="files.currentPath.value"
+      :archive-path="uploadDirArchive"
+      :transfer-id="uploadDirTransferId"
+      :report="uploadDirReport"
+      @close="closeUploadDir"
+      @uploaded="onDirUploaded"
+      @need-permit="onWriteNeedPermit(closeUploadDir)"
+      @view-audit="onViewAudit"
+    />
+    <div v-if="dragUpload.dragOver.value" class="lgfiles-dropzone" aria-hidden="true">
+      松开以上传到当前目录
+    </div>
     <SearchPanel
       v-if="searchOpen"
       :open="searchOpen"

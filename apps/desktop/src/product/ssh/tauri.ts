@@ -9,11 +9,15 @@ import {
   type DownloadInput,
   type DownloadResult,
   type DownloadToInput,
+  type DragOutReady,
+  type DragUploadItem,
   type FileEntry,
   type FileListing,
   type ImagePreview,
   type PermitEvent,
   type PermitStatus,
+  type PrepareDragOutInput,
+  type PrepareUploadDirResult,
   type ReconnectInput,
   type SearchInput,
   type SearchResult,
@@ -235,6 +239,32 @@ export const tauriBackend: SshBackend = {
 
   pickUploadPaths() {
     return call<UploadSource[]>('pick_upload_paths');
+  },
+
+  classifyDragPaths(paths: string[]) {
+    return call<DragUploadItem[]>('classify_drag_paths', { paths });
+  },
+
+  prepareUploadDir(dirs: string[]) {
+    return call<PrepareUploadDirResult>('prepare_upload_dir', { dirs });
+  },
+
+  prepareDragOut(input: PrepareDragOutInput) {
+    const channel = new Channel<TransferProgress>();
+    channel.onmessage = (event) => input.onEvent(event);
+    return call<DragOutReady>('prepare_drag_out', {
+      serverId: input.serverId,
+      entries: input.entries,
+      onEvent: channel,
+    });
+  },
+
+  dragOutFiles(transferId: string, paths: string[]) {
+    return call<string>('drag_out_files', { transferId, paths });
+  },
+
+  cleanupDragDir(transferId: string) {
+    return call<void>('cleanup_drag_dir', { transferId });
   },
 
   writeRollback(auditId: number) {

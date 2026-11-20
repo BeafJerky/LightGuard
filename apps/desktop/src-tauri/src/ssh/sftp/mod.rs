@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod client;
 pub mod commands;
 pub mod delete;

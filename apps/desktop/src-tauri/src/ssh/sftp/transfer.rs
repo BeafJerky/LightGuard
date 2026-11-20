@@ -47,6 +47,15 @@ pub fn tar_command(parent: &str, base: &str) -> String {
     )
 }
 
+/// 拖出目录专用：`-h` 解引用 symlink，避免本地解压产生 Windows symlink。
+pub fn tar_command_deref(parent: &str, base: &str) -> String {
+    format!(
+        "tar -C {} -czhf - -- {}",
+        shell_quote(parent),
+        shell_quote(base)
+    )
+}
+
 /// 上传的临时文件：`<remote>.<transfer_id>.lgpart`。与本地下载的 `.lgpart`
 /// 同名规则，便于取消/断线时统一清理。
 pub fn upload_part_path(remote: &str, transfer_id: &str) -> String {
@@ -322,7 +331,21 @@ pub async fn download_dir(
     target: &Path,
     transfer_id: &str,
     cancel: &AtomicBool,
+    progress: impl FnMut(u64, Option<u64>),
+) -> Result<TransferOutcome, SshError> {
+    download_dir_with_deref(handle, client, remote_path, target, transfer_id, cancel, progress, false).await
+}
+
+/// `deref=true` 时远端打包解引用 symlink（拖出目录用）。
+pub async fn download_dir_with_deref(
+    handle: &russh::client::Handle<ClientHandler>,
+    client: &SftpSession,
+    remote_path: &str,
+    target: &Path,
+    transfer_id: &str,
+    cancel: &AtomicBool,
     mut progress: impl FnMut(u64, Option<u64>),
+    deref: bool,
 ) -> Result<TransferOutcome, SshError> {
     if cancel.load(Ordering::SeqCst) {
         return Ok(TransferOutcome::Canceled { bytes: 0 });
@@ -333,7 +356,11 @@ pub async fn download_dir(
         .await
         .map_err(|error| map_error(error, remote_path))?;
     let (parent, base) = split_for_tar(&canonical)?;
-    let command = tar_command(&parent, &base);
+    let command = if deref {
+        tar_command_deref(&parent, &base)
+    } else {
+        tar_command(&parent, &base)
+    };
 
     let mut channel = handle
         .channel_open_session()

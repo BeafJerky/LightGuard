@@ -185,6 +185,7 @@ pub async fn sftp_download(
         &cancel,
         &on_event,
         None,
+        false,
     )
     .await;
 
@@ -258,10 +259,27 @@ pub async fn sftp_download_to(
         &cancel,
         &on_event,
         Some(&directory),
+        false,
     )
     .await;
     state.transfers.lock().await.remove(&transfer_id);
     result
+}
+
+/// 拖出准备复用：下载到指定目录；`deref=true` 时目录打包解引用 symlink。
+pub async fn run_download_to(
+    app: &AppHandle,
+    state: &AppState,
+    server_id: &str,
+    path: &str,
+    kind: FileKind,
+    target_dir: &Path,
+    transfer_id: &str,
+    cancel: &Arc<AtomicBool>,
+    on_event: &Channel<TransferProgress>,
+    deref: bool,
+) -> Result<DownloadResult, SshError> {
+    run_download(app, state, server_id, path, kind, transfer_id, cancel, on_event, Some(target_dir), deref).await
 }
 
 async fn run_download(
@@ -274,6 +292,7 @@ async fn run_download(
     cancel: &Arc<AtomicBool>,
     on_event: &Channel<TransferProgress>,
     target_dir: Option<&Path>,
+    deref: bool,
 ) -> Result<DownloadResult, SshError> {
     if cancel.load(Ordering::SeqCst) {
         return Ok(canceled_result());
@@ -335,7 +354,7 @@ async fn run_download(
             };
             if is_dir {
                 let handle = client::session_handle(state, server_id).await?;
-                transfer::download_dir(
+                transfer::download_dir_with_deref(
                     &handle,
                     &client,
                     path,
@@ -343,6 +362,7 @@ async fn run_download(
                     transfer_id,
                     cancel,
                     &mut progress,
+                    deref,
                 )
                 .await
             } else {

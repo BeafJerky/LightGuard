@@ -3,6 +3,7 @@ pub mod client;
 pub mod commands;
 pub mod delete;
 pub mod dto;
+pub mod drag;
 pub mod list;
 pub mod path;
 pub mod preview;

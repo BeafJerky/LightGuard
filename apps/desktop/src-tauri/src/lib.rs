@@ -3,7 +3,6 @@ mod data_dir;
 pub mod db;
 pub mod docker;
 // Task 3 会注册 drag_out_files 命令；此前底座暂未被调用。
-#[allow(dead_code)]
 mod drag_out;
 pub mod guard;
 pub mod ssh;
@@ -212,6 +211,63 @@ fn tune_window(window: &tauri::WebviewWindow) {
     }
 }
 
+#[tauri::command]
+async fn classify_drag_paths(
+    paths: Vec<String>,
+) -> Result<Vec<ssh::sftp::drag::DragUploadItem>, ssh::error::SshError> {
+    ssh::sftp::drag::classify_drag_paths(&paths)
+}
+
+#[tauri::command]
+async fn prepare_drag_out(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, std::sync::Arc<ssh::state::AppState>>,
+    server_id: String,
+    entries: Vec<ssh::sftp::drag::DragOutEntry>,
+    on_event: tauri::ipc::Channel<ssh::sftp::dto::TransferProgress>,
+) -> Result<ssh::sftp::drag::DragOutReady, ssh::error::SshError> {
+    ssh::sftp::drag::prepare_drag_out(&app, state.inner(), &server_id, &entries, &on_event).await
+}
+
+#[tauri::command]
+async fn drag_out_files(
+    app: tauri::AppHandle,
+    transfer_id: String,
+    paths: Vec<String>,
+) -> Result<String, ssh::error::SshError> {
+    #[cfg(windows)]
+    {
+        let window = app
+            .get_webview_window("main")
+            .ok_or_else(|| ssh::error::SshError::invalid_input("无主窗口"))?;
+        let hwnd = window
+            .hwnd()
+            .map_err(|e| ssh::error::SshError::transfer_failed(e.to_string()))?;
+        let hwnd = hwnd.0 as isize;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.run_on_main_thread(move || {
+            let result = drag_out::drag_out_files(hwnd, &paths);
+            let _ = tx.send(result);
+        })
+        .map_err(|e| ssh::error::SshError::transfer_failed(e.to_string()))?;
+        let outcome = rx
+            .await
+            .map_err(|_| ssh::error::SshError::transfer_failed("拖拽线程中断"))??;
+        ssh::sftp::drag::cleanup_drag_dir(&transfer_id);
+        Ok(format!("{outcome:?}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, transfer_id, paths);
+        Err(ssh::error::SshError::unsupported())
+    }
+}
+
+#[tauri::command]
+fn cleanup_drag_dir(transfer_id: String) {
+    ssh::sftp::drag::cleanup_drag_dir(&transfer_id);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -248,6 +304,7 @@ pub fn run() {
             }
 
             std::fs::create_dir_all(&config_dir)?;
+            ssh::sftp::drag::cleanup_stale_drag_dirs();
 
             // 两个服务与命令层共用同一个实例：`Arc` 既交给 `manage`，也交给
             // `AppState` 保存，生命周期钩子与命令因此看到同一份状态。
@@ -324,6 +381,10 @@ pub fn run() {
             ssh::sftp::commands::sftp_download_to,
             ssh::sftp::commands::pick_download_dir,
             ssh::sftp::commands::pick_upload_paths,
+            classify_drag_paths,
+            prepare_drag_out,
+            drag_out_files,
+            cleanup_drag_dir,
             ssh::sftp::commands::sftp_search,
             ssh::sftp::commands::sftp_transfer_cancel,
             db::commands::db_load,

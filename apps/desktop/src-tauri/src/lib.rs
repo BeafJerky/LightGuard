@@ -2,6 +2,7 @@ pub mod alerts;
 mod data_dir;
 pub mod db;
 pub mod docker;
+mod drag_out;
 pub mod guard;
 pub mod ssh;
 pub mod updater;
@@ -209,6 +210,43 @@ fn tune_window(window: &tauri::WebviewWindow) {
     }
 }
 
+// 临时真机探针：验证 Windows OLE 拖出（仅复制）是否可用。
+// 真机验证通过后按 Task 1 Step 6 删除本命令与前端探针页，保留 drag_out 模块。
+#[tauri::command]
+async fn drag_probe(
+    app: tauri::AppHandle,
+    paths: Vec<String>,
+) -> Result<String, ssh::error::SshError> {
+    #[cfg(windows)]
+    {
+        let window = app
+            .get_webview_window("main")
+            .ok_or_else(|| ssh::error::SshError::invalid_input("无主窗口"))?;
+        // Tauri 2.12 的 hwnd() 返回 windows::HWND（.0 为 *mut c_void，!Send），
+        // 先转成 isize 再搬进主线程闭包，避免捕获非 Send 的句柄。
+        let hwnd = window
+            .hwnd()
+            .map_err(|e| ssh::error::SshError::transfer_failed(e.to_string()))?;
+        let hwnd = hwnd.0 as isize;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        // DoDragDrop 会阻塞主线程直到拖拽结束，必须在主线程（STA）执行。
+        app.run_on_main_thread(move || {
+            let result = drag_out::drag_out_files(hwnd, &paths);
+            let _ = tx.send(result);
+        })
+        .map_err(|e| ssh::error::SshError::transfer_failed(e.to_string()))?;
+        let outcome = rx
+            .await
+            .map_err(|_| ssh::error::SshError::transfer_failed("拖拽线程中断"))??;
+        Ok(format!("{outcome:?}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, paths);
+        Err(ssh::error::SshError::unsupported())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -372,6 +410,7 @@ pub fn run() {
             app_close_ready,
             set_app_icons,
             set_window_border_color,
+            drag_probe,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LightGuard");

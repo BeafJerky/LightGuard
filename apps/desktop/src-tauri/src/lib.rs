@@ -227,6 +227,7 @@ async fn prepare_upload_dir(
     std::fs::create_dir_all(&dir)
         .map_err(|e| ssh::error::SshError::transfer_failed(e.to_string()))?;
     let out = dir.join("upload.tar.gz");
+    let archive_path = out.to_string_lossy().to_string();
     let paths: Vec<std::path::PathBuf> = dirs.iter().map(std::path::PathBuf::from).collect();
     let report = tokio::task::spawn_blocking(move || {
         let refs: Vec<&std::path::Path> = paths.iter().map(|p| p.as_path()).collect();
@@ -239,7 +240,7 @@ async fn prepare_upload_dir(
     .await
     .map_err(|_| ssh::error::SshError::transfer_failed("压缩线程中断"))??;
     Ok(serde_json::json!({
-        "archivePath": out.to_string_lossy(),
+        "archivePath": archive_path,
         "transferId": id,
         "report": report,
     }))

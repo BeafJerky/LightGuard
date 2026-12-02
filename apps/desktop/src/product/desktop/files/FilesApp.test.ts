@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import FilesApp from './FilesApp.vue';
 import type { Server } from '../../types';
 import { applyPermit, guardState, resetGuard } from '../../guard/store';
+import { resetTransferStore, transferStore } from '../../transfers/store';
 
 const { backend, dragDrop } = vi.hoisted(() => {
   const dragDrop = {
@@ -124,6 +125,7 @@ describe('FilesApp', () => {
     vi.clearAllMocks();
     dragDrop.handler = null;
     resetGuard();
+    resetTransferStore();
     window.localStorage.removeItem('lg.files.view');
     window.localStorage.removeItem('lg.files.icons');
   });
@@ -323,6 +325,34 @@ describe('FilesApp', () => {
     wrapper.unmount();
   });
 
+  it('opens the transfer window from the active transfer status', async () => {
+    transferStore.begin({
+      id: 't1',
+      direction: 'download',
+      serverId: 'srv_1',
+      serverName: 'web-01',
+      name: 'a.txt',
+      kind: 'file',
+    });
+    const openApp = vi.fn();
+    const wrapper = mount(FilesApp, {
+      props: { server: online() },
+      attachTo: document.body,
+      global: {
+        stubs: { teleport: true },
+        provide: { 'lg:open-app': openApp },
+      },
+    });
+    await flushPromises();
+    await flushPromises();
+
+    const badge = wrapper.get('.lgfiles-status__transfer');
+    expect(badge.text()).toContain('1 个传输中');
+    await badge.trigger('click');
+    expect(openApp).toHaveBeenCalledWith('transfers');
+    wrapper.unmount();
+  });
+
   it('ignores self-drop while a drag-out handoff is active', async () => {
     Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
     let resolveDragOut!: (value: {
@@ -331,11 +361,18 @@ describe('FilesApp', () => {
       saved: number;
       failed: [];
     }) => void;
+    const dragOutInput: {
+      current: {
+        onEvent: (event: { type: 'progress'; transferred: number; total: number | null }) => void;
+      } | null;
+    } = { current: null };
     backend.startDragOut.mockImplementation(
-      () =>
-        new Promise((resolve) => {
+      (input) => {
+        dragOutInput.current = input;
+        return new Promise((resolve) => {
           resolveDragOut = resolve;
-        }),
+        });
+      },
     );
     backend.classifyDragPaths.mockRejectedValue(new Error('路径不可读'));
 
@@ -363,6 +400,11 @@ describe('FilesApp', () => {
     const view = wrapper.get('.lgfiles-view.is-active');
     expect(view.classes()).toContain('is-drag-out-active');
     expect(backend.prepareDragOut).not.toHaveBeenCalled();
+
+    dragOutInput.current?.onEvent({ type: 'progress', transferred: 1, total: 10 });
+    await flushPromises();
+    expect(view.find('.lgfiles-dropzone.is-transferring').exists()).toBe(false);
+    expect(view.classes()).not.toContain('is-drag-out-active');
 
     dragDrop.handler?.({
       payload: { type: 'drop', paths: ['C:/temp/drag/transfer-1/info.log'] },

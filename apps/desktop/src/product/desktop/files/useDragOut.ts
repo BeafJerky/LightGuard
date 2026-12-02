@@ -7,6 +7,7 @@ import {
 } from '../../ssh';
 import { isTauriRuntime } from '../../ssh/tauri';
 import { toast } from '../../ui';
+import { transferStore } from '../../transfers/store';
 
 export type DragOutPhase = 'idle' | 'dragging' | 'transferring' | 'legacy-preparing';
 
@@ -41,12 +42,23 @@ function reportResult(result: DragOutResult) {
 }
 
 /** 拖出下载：CopyHook 目标确认后直接传输；能力缺失时显式回退旧临时副本路径。 */
-export function useDragOut(serverId: string) {
+export function useDragOut(serverId: string, serverName: string) {
   const phase = ref<DragOutPhase>('idle');
   const progress = ref<TransferProgress | null>(null);
   const transferId = ref('');
+  const taskId = ref('');
+  let taskStarted = false;
   const busy = computed(() => phase.value !== 'idle');
   const preparing = computed(() => phase.value === 'legacy-preparing');
+
+  function taskName(entries: DragOutEntry[]): string {
+    if (entries.length !== 1) return `${entries.length} 项`;
+    return entries[0].path.split('/').pop() || entries[0].path;
+  }
+
+  function taskKind(entries: DragOutEntry[]): 'file' | 'dir' {
+    return entries.some((entry) => entry.kind === 'dir') ? 'dir' : 'file';
+  }
 
   async function legacyStart(entries: DragOutEntry[]) {
     phase.value = 'legacy-preparing';
@@ -83,6 +95,8 @@ export function useDragOut(serverId: string) {
     phase.value = 'dragging';
     progress.value = null;
     transferId.value = makeTransferId();
+    taskId.value = '';
+    taskStarted = false;
     try {
       const capabilities = await ssh.dragOutCapabilities();
       if (capabilities.shellHook !== 'ready') {
@@ -100,22 +114,68 @@ export function useDragOut(serverId: string) {
         transferId: transferId.value,
         onEvent: (event) => {
           progress.value = event;
-          if (event.type === 'progress') {
-            phase.value = 'transferring';
+          if (event.type !== 'progress') return;
+          phase.value = 'transferring';
+          if (!taskStarted) {
+            taskStarted = true;
+            taskId.value = transferId.value;
+            transferStore.begin({
+              id: transferId.value,
+              direction: 'drag-out',
+              serverId,
+              serverName,
+              name: taskName(entries),
+              kind: taskKind(entries),
+              total: event.total,
+              status: 'running',
+              message: '复制中',
+              cancel: () => {
+                void ssh.sftpTransferCancel(transferId.value).catch(() => {});
+              },
+            });
           }
+          transferStore.progress(transferId.value, {
+            transferred: event.transferred,
+            total: event.total,
+            message: '复制中',
+          });
         },
       });
+      if (taskStarted) {
+        if (result.status === 'saved') {
+          transferStore.succeed(taskId.value, {
+            targetPath: result.destination,
+            message: result.destination ? `已复制到 ${result.destination}` : '已复制',
+          });
+        } else if (result.status === 'canceled') {
+          transferStore.markCanceled(taskId.value);
+        } else if (result.status === 'partial') {
+          transferStore.fail(
+            taskId.value,
+            `部分复制完成：${result.saved} 项成功，${result.failed.length} 项失败`,
+          );
+        } else {
+          transferStore.fail(taskId.value, '目标不支持直接复制');
+        }
+      }
       reportResult(result);
     } catch (caught) {
+      if (taskStarted) transferStore.fail(taskId.value, String(caught));
       toast({ title: '拖出失败', message: String(caught), tone: 'error' });
     } finally {
       transferId.value = '';
+      taskId.value = '';
+      taskStarted = false;
       phase.value = 'idle';
       progress.value = null;
     }
   }
 
   function cancel() {
+    if (taskId.value) {
+      transferStore.cancelTask(taskId.value);
+      return;
+    }
     if (phase.value === 'transferring' && transferId.value) {
       void ssh.sftpTransferCancel(transferId.value).catch(() => {});
     }

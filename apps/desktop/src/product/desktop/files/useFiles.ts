@@ -27,7 +27,7 @@ import {
 import { useFileSession, type FileSession } from './useFileSession';
 import { basename, parentOf } from './remotePath';
 
-export type { DownloadStatus, DownloadTask, TreeState } from './useFileSession';
+export type { TreeState } from './useFileSession';
 
 export type PreviewMode = 'none' | 'meta' | 'text' | 'image';
 
@@ -42,7 +42,7 @@ export interface PreviewState {
 
 export function useFiles(server: Server, client: SshBackend = ssh, shared?: FileSession) {
   const session = shared ?? useFileSession(server, client);
-  const { usable, offline, homePath, roots, downloads, iconScheme } = session;
+  const { usable, offline, homePath, roots, iconScheme } = session;
 
   const currentPath = ref('');
   const listing = ref<FileListing | null>(null);
@@ -384,7 +384,6 @@ export function useFiles(server: Server, client: SshBackend = ssh, shared?: File
     canUp,
     previewOpen,
     preview,
-    downloads,
     boot,
     navigate,
     go,
@@ -402,8 +401,6 @@ export function useFiles(server: Server, client: SshBackend = ssh, shared?: File
     loadPreview,
     download,
     downloadTo,
-    cancelDownload: session.cancelDownload,
-    removeDownload: session.removeDownload,
     setShowHidden: session.setShowHidden,
     setMode: session.setMode,
     setIconScheme: session.setIconScheme,

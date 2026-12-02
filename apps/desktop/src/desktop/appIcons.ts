@@ -9,6 +9,7 @@ export type AppIconKey =
   | 'processes'
   | 'connection'
   | 'files'
+  | 'transfers'
   | 'terminal'
   | 'docker';
 
@@ -61,6 +62,7 @@ const TILE_COLOR_TOKEN: Record<string, keyof ThemeColors> = {
   'tile-processes': 'danger',
   'tile-connection': 'success',
   'tile-files': 'accent',
+  'tile-transfers': 'info',
   'tile-terminal': 'textSecondary',
   'tile-docker': 'info',
 };
@@ -111,6 +113,10 @@ export const APP_GLYPHS: Record<AppIconKey, AppGlyphPart[]> = {
     {
       d: 'M4.4 3.4h4.7c.8 0 1.5.3 2 .8l1.6 1.6h6.9a2.4 2.4 0 0 1 2.4 2.4v9.4a2.4 2.4 0 0 1-2.4 2.4H4.4A2.4 2.4 0 0 1 2 17.6V5.8a2.4 2.4 0 0 1 2.4-2.4Zm1 6.3h13.2a.8.8 0 0 1 0 1.6H5.4a.8.8 0 0 1 0-1.6Z',
     },
+  ],
+  transfers: [
+    { d: 'M9 4v13m-4-4 4 4 4-4', mode: 'stroke', strokeWidth: 2.2 },
+    { d: 'M15 20V7m-4 4 4-4 4 4', mode: 'stroke', strokeWidth: 2.2 },
   ],
   terminal: [
     {

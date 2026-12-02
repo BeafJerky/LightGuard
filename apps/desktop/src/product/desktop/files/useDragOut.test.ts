@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils';
 import { useDragOut } from './useDragOut';
 import { ssh, type DragOutResult } from '../../ssh';
 import { toast } from '../../ui';
+import { resetTransferStore, transferStore } from '../../transfers/store';
 
 vi.mock('../../ssh', () => ({
   ssh: {
@@ -26,6 +27,7 @@ const entry = { path: '/a.txt', kind: 'file' as const };
 describe('useDragOut', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetTransferStore();
     vi.mocked(ssh.dragOutCapabilities).mockResolvedValue({
       shellHook: 'ready',
       protocol: 1,
@@ -40,7 +42,7 @@ describe('useDragOut', () => {
 
   it('starts the native drag without preparing a temporary copy', async () => {
     vi.mocked(ssh.startDragOut).mockImplementationOnce(() => new Promise(() => {}));
-    const { start, phase } = useDragOut('s1');
+    const { start, phase } = useDragOut('s1', 'web-01');
     void start([entry]);
     await flushPromises();
 
@@ -62,11 +64,16 @@ describe('useDragOut', () => {
         failed: [],
       };
     });
-    const { start, progress, phase } = useDragOut('s1');
+    const { start, progress, phase } = useDragOut('s1', 'web-01');
     await start([entry]);
 
     expect(progress.value).toBeNull();
     expect(phase.value).toBe('idle');
+    expect(transferStore.history.value[0]).toMatchObject({
+      direction: 'drag-out',
+      serverName: 'web-01',
+      status: 'saved',
+    });
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: '已复制', message: '已复制到 D:/target' }),
     );
@@ -80,7 +87,7 @@ describe('useDragOut', () => {
       saved: 0,
       failed: [],
     });
-    const { start } = useDragOut('s1');
+    const { start } = useDragOut('s1', 'web-01');
     await start([entry]);
 
     expect(toast).toHaveBeenCalledWith(
@@ -93,7 +100,7 @@ describe('useDragOut', () => {
       shellHook: 'missing',
       protocol: 1,
     });
-    const { start, phase } = useDragOut('s1');
+    const { start, phase } = useDragOut('s1', 'web-01');
     await start([entry]);
 
     expect(toast).toHaveBeenCalledWith(
@@ -112,7 +119,7 @@ describe('useDragOut', () => {
         resolve = done;
       });
     });
-    const { start, cancel, phase } = useDragOut('s1');
+    const { start, cancel, phase } = useDragOut('s1', 'web-01');
     const pending = start([entry]);
     await flushPromises();
     expect(phase.value).toBe('transferring');
@@ -128,9 +135,53 @@ describe('useDragOut', () => {
   });
 
   it('ignores empty entries', async () => {
-    const { start } = useDragOut('s1');
+    const { start } = useDragOut('s1', 'web-01');
     await start([]);
     expect(ssh.startDragOut).not.toHaveBeenCalled();
     expect(ssh.prepareDragOut).not.toHaveBeenCalled();
+  });
+
+  it('creates a task only after the first transfer progress', async () => {
+    let emit!: (event: { type: 'progress'; transferred: number; total: number | null }) => void;
+    let resolve!: (value: DragOutResult) => void;
+    vi.mocked(ssh.startDragOut).mockImplementationOnce((input) => {
+      emit = input.onEvent;
+      return new Promise((done) => {
+        resolve = done;
+      });
+    });
+    const { start, phase } = useDragOut('s1', 'web-01');
+    const pending = start([entry]);
+    await flushPromises();
+    expect(transferStore.tasks.value).toHaveLength(0);
+    emit({ type: 'progress', transferred: 1, total: 8 });
+    expect(transferStore.active.value[0]).toMatchObject({
+      direction: 'drag-out',
+      status: 'running',
+      transferred: 1,
+      total: 8,
+    });
+    resolve({ status: 'canceled', bytes: 0, saved: 0, failed: [] });
+    await pending;
+    expect(transferStore.history.value[0].status).toBe('canceled');
+    expect(phase.value).toBe('idle');
+  });
+
+  it('marks partial drag-out as an error with counts', async () => {
+    vi.mocked(ssh.startDragOut).mockImplementationOnce(async (input) => {
+      input.onEvent({ type: 'progress', transferred: 1, total: 2 });
+      return {
+        status: 'partial',
+        bytes: 1,
+        saved: 1,
+        failed: [{ name: 'b.txt', message: '拒绝访问' }],
+      };
+    });
+    const { start } = useDragOut('s1', 'web-01');
+    await start([entry, { path: '/b.txt', kind: 'file' }]);
+    expect(transferStore.history.value[0]).toMatchObject({
+      status: 'error',
+      message: '部分复制完成：1 项成功，1 项失败',
+    });
   });
 });

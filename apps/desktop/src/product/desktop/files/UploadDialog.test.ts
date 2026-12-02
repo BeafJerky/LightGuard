@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../guard/store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../guard/store')>();
@@ -12,9 +12,16 @@ vi.mock('../../guard/store', async (importOriginal) => {
 });
 
 import { executePreview, guardState, previewWrite } from '../../guard/store';
+import { resetTransferStore, transferStore } from '../../transfers/store';
 import UploadDialog from './UploadDialog.vue';
 
 describe('UploadDialog', () => {
+  beforeEach(() => {
+    resetTransferStore();
+    guardState.preview = null;
+    guardState.previewServerId = '';
+  });
+
   it('previews conflict policy and executes with progress channel', async () => {
     vi.mocked(previewWrite).mockImplementationOnce(async () => {
       guardState.preview = {
@@ -64,6 +71,12 @@ describe('UploadDialog', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(executePreview).toHaveBeenCalled();
     expect(wrapper.emitted('uploaded')?.[0]?.[0]).toBe(1);
+    expect(transferStore.history.value[0]).toMatchObject({
+      direction: 'upload',
+      name: 'a.txt',
+      kind: 'file',
+      status: 'saved',
+    });
     wrapper.unmount();
   });
 });

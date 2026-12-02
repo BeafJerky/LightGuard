@@ -1,4 +1,4 @@
-import { computed, reactive, ref, watch, type ComputedRef, type Ref } from 'vue';
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import type { Server } from '../../types';
 import {
   ssh,
@@ -8,6 +8,7 @@ import {
   type SshBackend,
   type TransferProgress,
 } from '../../ssh';
+import { transferStore } from '../../transfers/store';
 import { loadIconScheme, saveIconScheme, type IconScheme } from './iconScheme';
 import type { ViewMode } from './listModel';
 import { TreeCache, treeChildren, type TreeItem } from './treeCache';
@@ -19,26 +20,11 @@ export interface TreeState extends TreeItem {
   children: TreeState[] | null;
 }
 
-export type DownloadStatus = 'waiting' | 'running' | 'saved' | 'canceled' | 'error';
-
-export interface DownloadTask {
-  id: string;
-  name: string;
-  path: string;
-  kind: FileKind;
-  transferred: number;
-  total: number | null;
-  status: DownloadStatus;
-  message: string;
-  targetPath: string;
-}
-
 export interface FileSession {
   usable: ComputedRef<boolean>;
   offline: ComputedRef<boolean>;
   homePath: Ref<string>;
   roots: Ref<TreeState[]>;
-  downloads: Ref<DownloadTask[]>;
   mode: Ref<ViewMode>;
   showHidden: Ref<boolean>;
   iconScheme: Ref<IconScheme>;
@@ -52,8 +38,6 @@ export interface FileSession {
   resolveKind(entry: FileEntry): Promise<FileKind>;
   enqueueDownload(entry: FileEntry, kind: FileKind): void;
   enqueueDownloadTo(entry: FileEntry, kind: FileKind, targetDir: string): void;
-  cancelDownload(id: string): void;
-  removeDownload(id: string): void;
   setMode(mode: ViewMode): void;
   setShowHidden(show: boolean): void;
   setIconScheme(scheme: IconScheme): void;
@@ -122,7 +106,6 @@ function saveViewMode(mode: ViewMode): void {
 export function useFileSession(server: Server, client: SshBackend = ssh): FileSession {
   const homePath = ref('');
   const roots = ref<TreeState[]>([]);
-  const downloads = ref<DownloadTask[]>([]);
   const iconScheme = ref<IconScheme>(loadIconScheme());
   const mode = ref<ViewMode>(loadViewMode());
   const showHidden = ref(false);
@@ -219,52 +202,45 @@ export function useFileSession(server: Server, client: SshBackend = ssh): FileSe
   }
 
   function enqueueDownload(entry: FileEntry, kind: FileKind): void {
-    const task = reactive<DownloadTask>({
-      id: transferId(),
-      name: entry.name,
-      path: entry.path,
-      kind,
-      transferred: 0,
-      total: null,
-      status: 'waiting',
-      message: '等待中',
-      targetPath: '',
-    });
-    downloads.value = [task, ...downloads.value];
-    void runDownload(task);
+    startDownload(entry, kind);
   }
 
   function enqueueDownloadTo(entry: FileEntry, kind: FileKind, targetDir: string): void {
-    const task = reactive<DownloadTask>({
-      id: transferId(),
-      name: entry.name,
-      path: entry.path,
-      kind,
-      transferred: 0,
-      total: null,
-      status: 'waiting',
-      message: '等待中',
-      targetPath: '',
-    });
-    downloads.value = [task, ...downloads.value];
-    void runDownload(task, targetDir);
+    startDownload(entry, kind, targetDir);
   }
 
-  async function runDownload(task: DownloadTask, targetDir?: string): Promise<void> {
+  function startDownload(entry: FileEntry, kind: FileKind, targetDir?: string): void {
+    const id = transferId();
+    transferStore.begin({
+      id,
+      direction: 'download',
+      serverId: server.id,
+      serverName: server.name || server.id,
+      name: entry.name,
+      kind: kind === 'dir' ? 'dir' : 'file',
+      remotePath: entry.path,
+      cancel: () => {
+        void client.sftpTransferCancel(id).catch(() => {});
+      },
+    });
+    void runDownload(id, entry, kind, targetDir);
+  }
+
+  async function runDownload(
+    id: string,
+    entry: FileEntry,
+    kind: FileKind,
+    targetDir?: string,
+  ): Promise<void> {
     try {
       const input = {
         serverId: server.id,
-        path: task.path,
-        kind: task.kind,
-        transferId: task.id,
+        path: entry.path,
+        kind,
+        transferId: id,
         onEvent: (event: TransferProgress) => {
           if (event.type === 'progress') {
-            if (task.status === 'waiting') {
-              task.status = 'running';
-              task.message = '传输中';
-            }
-            task.transferred = event.transferred;
-            task.total = event.total;
+            transferStore.progress(id, { transferred: event.transferred, total: event.total });
           }
         },
       };
@@ -272,27 +248,13 @@ export function useFileSession(server: Server, client: SshBackend = ssh): FileSe
         ? await client.sftpDownloadTo({ ...input, targetDir })
         : await client.sftpDownload(input);
       if (result.status === 'canceled') {
-        task.status = 'canceled';
-        task.message = '已取消';
+        transferStore.markCanceled(id);
       } else {
-        task.status = 'saved';
-        task.targetPath = result.targetPath ?? '';
-        task.message = result.targetPath ? `已保存到 ${result.targetPath}` : '已保存';
+        transferStore.succeed(id, { targetPath: result.targetPath ?? '' });
       }
     } catch (caught) {
-      task.status = 'error';
-      task.message = toSshError(caught).message;
+      transferStore.fail(id, toSshError(caught).message);
     }
-  }
-
-  function cancelDownload(id: string): void {
-    void client.sftpTransferCancel(id).catch(() => {});
-    const task = downloads.value.find((item) => item.id === id);
-    if (task) task.message = '正在取消';
-  }
-
-  function removeDownload(id: string): void {
-    downloads.value = downloads.value.filter((item) => item.id !== id);
   }
 
   function setShowHidden(show: boolean): void {
@@ -329,7 +291,6 @@ export function useFileSession(server: Server, client: SshBackend = ssh): FileSe
     offline,
     homePath,
     roots,
-    downloads,
     mode,
     showHidden,
     iconScheme,
@@ -343,8 +304,6 @@ export function useFileSession(server: Server, client: SshBackend = ssh): FileSe
     resolveKind,
     enqueueDownload,
     enqueueDownloadTo,
-    cancelDownload,
-    removeDownload,
     setMode,
     setShowHidden,
     setIconScheme,

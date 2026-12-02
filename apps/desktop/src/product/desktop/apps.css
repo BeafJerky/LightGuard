@@ -660,6 +660,10 @@
   --tile-color: var(--lg-accent);
 }
 
+.tile-transfers {
+  --tile-color: var(--lg-info);
+}
+
 .tile-terminal {
   --tile-color: var(--lg-text-secondary);
 }

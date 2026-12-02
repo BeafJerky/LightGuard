@@ -12,10 +12,12 @@ vi.mock('../../guard/store', async (importOriginal) => {
 });
 
 import { executePreview, guardState, previewWrite } from '../../guard/store';
+import { resetTransferStore, transferStore } from '../../transfers/store';
 import UploadDirDialog from './UploadDirDialog.vue';
 
 describe('UploadDirDialog', () => {
   beforeEach(() => {
+    resetTransferStore();
     guardState.preview = null;
     guardState.previewServerId = '';
   });
@@ -68,6 +70,12 @@ describe('UploadDirDialog', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(executePreview).toHaveBeenCalled();
     expect(wrapper.emitted('uploaded')?.[0]?.[0]).toBe(1);
+    expect(transferStore.history.value[0]).toMatchObject({
+      direction: 'drag-in',
+      name: 'd',
+      kind: 'dir',
+      status: 'saved',
+    });
     wrapper.unmount();
   });
 

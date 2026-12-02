@@ -514,7 +514,16 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--lg-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lgfiles-status__transfer:hover {
+  text-decoration: underline;
 }
 
 .lgfiles-preview {
@@ -892,72 +901,6 @@
   border-color: var(--lg-primary);
   background: var(--lg-primary-soft);
   color: var(--lg-primary);
-}
-
-.lgfiles-downloads {
-  position: absolute;
-  right: 12px;
-  bottom: 44px;
-  z-index: 30;
-  display: flex;
-  width: 280px;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.lgfiles-downloads article {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 8px;
-  padding: 8px;
-  border: 1px solid var(--lg-border);
-  border-radius: var(--lg-radius-sm);
-  background: var(--lg-surface);
-  box-shadow: var(--lg-shadow-sm);
-}
-
-.lgfiles-downloads article.is-error {
-  border-color: var(--lg-danger);
-}
-
-.lgfiles-downloads__text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  font-size: var(--lg-fs-sm);
-}
-
-.lgfiles-downloads__text strong,
-.lgfiles-downloads__text span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lgfiles-downloads__bar {
-  grid-column: 1 / -1;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--lg-bg-soft);
-}
-
-.lgfiles-downloads__bar i {
-  display: block;
-  height: 100%;
-  background: var(--lg-primary);
-  transition: width 120ms linear;
-}
-
-.lgfiles-downloads button {
-  grid-column: 2;
-  grid-row: 1;
-  border: 0;
-  background: transparent;
-  color: var(--lg-primary);
-  font-size: var(--lg-fs-sm);
-  cursor: pointer;
 }
 
 .lgfiles-offline {
@@ -1378,21 +1321,4 @@
   font-size: 14px;
   font-weight: 600;
   pointer-events: none;
-}
-
-.lgfiles-dropzone.is-transferring {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.lgfiles-dropzone__cancel {
-  padding: 4px 12px;
-  border: 1px solid var(--lg-primary);
-  border-radius: 6px;
-  background: var(--lg-surface);
-  color: var(--lg-primary);
-  font: inherit;
-  cursor: pointer;
-  pointer-events: auto;
 }

@@ -28,6 +28,8 @@ import {
   toggleFavorite,
 } from './favorites';
 import { resolveIconScheme, type IconScheme } from './iconScheme';
+import { transferStore } from '../../transfers/store';
+import type { DesktopAppKey } from '../apps';
 import type { FileTab } from './useFileTabs';
 import type { SortKey } from './listModel';
 
@@ -35,6 +37,7 @@ const props = defineProps<{ tab: FileTab; server: Server; active: boolean }>();
 const emit = defineEmits<{ 'open-tab': [path: string] }>();
 const files = props.tab.files;
 const scope = inject(LG_SCOPE_KEY, null);
+const openApp = inject<(key: DesktopAppKey) => void>('lg:open-app', () => undefined);
 const themeId = computed(() => scope?.value.theme.id ?? 'light');
 const iconScheme = computed(() => resolveIconScheme(files.iconScheme.value, themeId.value));
 
@@ -96,9 +99,7 @@ const statusText = computed(() => {
   }
   return parts.join(' · ');
 });
-const activeDownloads = computed(() =>
-  files.downloads.value.filter((task) => task.status === 'waiting' || task.status === 'running'),
-);
+const activeTransfers = computed(() => transferStore.active.value.length);
 const crumbs = computed(() => pathCrumbs(files.currentPath.value || '/'));
 const crumbView = computed(() => visibleCrumbs(crumbs.value));
 // 「连接已断开」只在曾经建立过会话时才有意义；从未连接时提示先连接。
@@ -385,7 +386,7 @@ async function onDirUploaded(count: number) {
 }
 
 // 拖出下载：CopyHook 目标确认后直接传输；旧临时副本只在能力缺失时回退。
-const dragOut = useDragOut(props.server.id);
+const dragOut = useDragOut(props.server.id, props.server.name || props.server.id);
 
 const dragUpload = useDragUpload({
   active: computed(() => props.active && !dragOut.busy.value),
@@ -518,7 +519,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootRef" class="lgfiles-view" :class="{ 'is-active': active, 'is-drag-out-active': dragOut.busy.value }">
+  <div ref="rootRef" class="lgfiles-view" :class="{ 'is-active': active, 'is-drag-out-active': dragOut.phase.value === 'dragging' }">
     <div v-if="!files.canUse.value" class="lgfiles-blank">
       <LgIcon name="folder" :size="30" />
       <strong>{{ sessionLost ? '连接已断开' : '请先连接服务器' }}</strong>
@@ -849,10 +850,15 @@ onBeforeUnmount(() => {
           />
           <footer class="lgfiles-status">
             <span>{{ statusText }}</span>
-            <span v-if="activeDownloads.length" class="lgfiles-status__transfer">
+            <button
+              v-if="activeTransfers"
+              type="button"
+              class="lgfiles-status__transfer"
+              @click="openApp('transfers')"
+            >
               <LgIcon name="download" :size="14" />
-              {{ activeDownloads.length }} 个传输中
-            </span>
+              {{ activeTransfers }} 个传输中
+            </button>
           </footer>
         </section>
 
@@ -923,26 +929,6 @@ onBeforeUnmount(() => {
             <button type="button" class="is-primary" @click="confirmDownload">继续下载</button>
           </div>
         </div>
-      </div>
-
-      <div v-if="files.downloads.value.length" class="lgfiles-downloads">
-        <article v-for="task in files.downloads.value" :key="task.id" :class="`is-${task.status}`">
-          <div class="lgfiles-downloads__text">
-            <strong>{{ task.name }}</strong>
-            <span>{{ task.message }}</span>
-          </div>
-          <div class="lgfiles-downloads__bar">
-            <i :style="{ width: `${task.total ? Math.min(100, (task.transferred / task.total) * 100) : 8}%` }" />
-          </div>
-          <button
-            v-if="task.status === 'waiting' || task.status === 'running'"
-            type="button"
-            @click="files.cancelDownload(task.id)"
-          >
-            取消
-          </button>
-          <button v-else type="button" @click="files.removeDownload(task.id)">关闭</button>
-        </article>
       </div>
 
       <div v-if="files.offline.value" class="lgfiles-offline">
@@ -1027,15 +1013,6 @@ onBeforeUnmount(() => {
     />
     <div v-if="dragUpload.dragOver.value" class="lgfiles-dropzone" aria-hidden="true">
       松开以上传到当前目录
-    </div>
-    <div
-      v-if="dragOut.phase.value === 'transferring'"
-      class="lgfiles-dropzone is-preparing is-transferring"
-      role="status"
-    >
-      <span>正在复制到资源管理器…</span>
-      <span v-if="dragOut.progress.value">{{ dragOut.progress.value.transferred }} B</span>
-      <button type="button" class="lgfiles-dropzone__cancel" @click.stop="dragOut.cancel()">取消</button>
     </div>
     <div v-else-if="dragOut.phase.value === 'legacy-preparing'" class="lgfiles-dropzone is-preparing" role="status">
       正在准备拖拽…

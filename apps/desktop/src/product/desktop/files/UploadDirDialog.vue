@@ -4,6 +4,13 @@ import { Channel } from '@tauri-apps/api/core';
 import { ssh, type ArchiveReport, type WriteProgress } from '../../ssh';
 import { useWriteFlow } from './useWriteFlow';
 import WriteConfirmDialog from './WriteConfirmDialog.vue';
+import { transferStore } from '../../transfers/store';
+import {
+  beginWriteTransfer,
+  failWriteTransfer,
+  finishWriteTransfer,
+  updateWriteTransfer,
+} from './writeTransfer';
 
 const props = defineProps<{
   open: boolean;
@@ -28,6 +35,8 @@ const policies = [
 ] as const;
 const policy = ref<'skip' | 'overwrite'>('skip');
 const progress = ref<WriteProgress | null>(null);
+const taskId = ref('');
+let cancelRequested = false;
 const { preview, busy, failure, expired, remaining, runPreview, runExecute, reset } =
   useWriteFlow(() => props.serverId, 'upload-dir', () => props.dir);
 
@@ -50,6 +59,8 @@ watch(
     if (!open) return;
     policy.value = 'skip';
     progress.value = null;
+    taskId.value = '';
+    cancelRequested = false;
     reset();
   },
 );
@@ -66,6 +77,22 @@ async function onPreview() {
 
 async function onExecute() {
   if (!preview.value) return;
+  const previewId = preview.value.previewId;
+  const names = topLevel.value;
+  cancelRequested = false;
+  taskId.value = beginWriteTransfer({
+    direction: 'drag-in',
+    serverId: props.serverId,
+    serverName: props.serverName,
+    name: names.length === 1 ? names[0] : `${names.length} 个顶层项`,
+    kind: 'dir',
+    filesTotal: props.report.fileCount,
+    targetPath: props.dir,
+    cancel: () => {
+      cancelRequested = true;
+      void ssh.sftpTransferCancel(previewId);
+    },
+  });
   const channel =
     typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
       ? new Channel<WriteProgress>()
@@ -73,18 +100,24 @@ async function onExecute() {
   if (channel) {
     channel.onmessage = (event) => {
       progress.value = event;
+      updateWriteTransfer(taskId.value, event, props.report.fileCount);
     };
   }
   const result = await runExecute(channel);
-  if (!result) return;
+  if (!result) {
+    if (cancelRequested) transferStore.markCanceled(taskId.value);
+    else failWriteTransfer(taskId.value, failure.value?.message ?? '上传目录失败');
+    return;
+  }
+  finishWriteTransfer(taskId.value, result);
   const skipped = policy.value === 'skip' ? conflicts.value.length : 0;
   emit('uploaded', Math.max(0, props.report.fileCount - skipped));
   emit('close');
 }
 
 function cancelUpload() {
-  const id = preview.value?.previewId;
-  if (id) void ssh.sftpTransferCancel(id);
+  cancelRequested = true;
+  transferStore.cancelTask(taskId.value);
 }
 </script>
 

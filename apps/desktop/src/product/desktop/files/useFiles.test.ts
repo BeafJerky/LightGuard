@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from '../../types';
 import type {
   DownloadInput,
@@ -9,7 +9,10 @@ import type {
   TextPreview,
   TransferProgress,
 } from '../../ssh/backend';
+import { resetTransferStore, transferStore } from '../../transfers/store';
 import { useFiles } from './useFiles';
+
+beforeEach(() => resetTransferStore());
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -45,7 +48,7 @@ function listing(path: string, entries: FileEntry[]): FileListing {
 }
 
 function server(): Server {
-  return { id: 'srv_1', sessionId: 's1', status: 'online', disks: [{ mount: '/', fs: 'ext4', type: 'ext4', total: 1, used: 1, inodePercent: 1 }] } as Server;
+  return { id: 'srv_1', name: 'web-01', sessionId: 's1', status: 'online', disks: [{ mount: '/', fs: 'ext4', type: 'ext4', total: 1, used: 1, inodePercent: 1 }] } as Server;
 }
 
 function backend(overrides: Partial<SshBackend> = {}): SshBackend {
@@ -115,7 +118,9 @@ describe('useFiles', () => {
     await files.boot();
 
     await files.download(entry('a.txt'));
-    const task = files.downloads.value[0];
+    const task = transferStore.active.value[0];
+    expect(task.direction).toBe('download');
+    expect(task.serverName).toBe('web-01');
     expect(task.status).toBe('waiting');
     expect(task.message).toBe('等待中');
     expect(emit).not.toBeNull();

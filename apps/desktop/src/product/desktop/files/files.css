@@ -512,9 +512,27 @@
 
 .lgfiles-status__transfer {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--lg-primary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lgfiles-status__transfer:hover {
+  text-decoration: underline;
+}
+
+.lgfiles-status > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lgfiles-preview {
@@ -894,72 +912,6 @@
   color: var(--lg-primary);
 }
 
-.lgfiles-downloads {
-  position: absolute;
-  right: 12px;
-  bottom: 44px;
-  z-index: 30;
-  display: flex;
-  width: 280px;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.lgfiles-downloads article {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 8px;
-  padding: 8px;
-  border: 1px solid var(--lg-border);
-  border-radius: var(--lg-radius-sm);
-  background: var(--lg-surface);
-  box-shadow: var(--lg-shadow-sm);
-}
-
-.lgfiles-downloads article.is-error {
-  border-color: var(--lg-danger);
-}
-
-.lgfiles-downloads__text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  font-size: var(--lg-fs-sm);
-}
-
-.lgfiles-downloads__text strong,
-.lgfiles-downloads__text span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lgfiles-downloads__bar {
-  grid-column: 1 / -1;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--lg-bg-soft);
-}
-
-.lgfiles-downloads__bar i {
-  display: block;
-  height: 100%;
-  background: var(--lg-primary);
-  transition: width 120ms linear;
-}
-
-.lgfiles-downloads button {
-  grid-column: 2;
-  grid-row: 1;
-  border: 0;
-  background: transparent;
-  color: var(--lg-primary);
-  font-size: var(--lg-fs-sm);
-  cursor: pointer;
-}
-
 .lgfiles-offline {
   position: absolute;
   inset: var(--lgfiles-toolbar-h) 0 36px;
@@ -1099,9 +1051,14 @@
   .lgfiles-toolbar__divider {
     margin: 0 2px;
   }
+
+  .lgfiles-status {
+    gap: 8px;
+    padding: 0 12px;
+  }
 }
 
-@container (max-width: 520px) {
+@container (max-width: 560px) {
   .lgfiles-list__head,
   .lgfiles-list__row {
     grid-template-columns: minmax(120px, 1fr) 78px 120px;
@@ -1261,6 +1218,11 @@
   height: 100%;
 }
 
+.lgfiles-view.is-drag-out-active,
+.lgfiles-view.is-drag-out-active * {
+  user-select: none;
+}
+
 .lgfiles-batch {
   position: absolute;
   right: 14px;
@@ -1357,4 +1319,20 @@
 
 .lgfiles-favorites__item:hover {
   background: var(--lg-surface);
+}
+
+/* 拖入上传高亮遮罩：覆盖文件列表，提示松开上传。 */
+.lgfiles-dropzone {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--lg-primary);
+  border-radius: var(--lg-radius-md);
+  background: color-mix(in srgb, var(--lg-primary) 12%, transparent);
+  color: var(--lg-primary);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
 }

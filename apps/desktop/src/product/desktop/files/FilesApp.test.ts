@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import FilesApp from './FilesApp.vue';
 import type { Server } from '../../types';
 import { applyPermit, guardState, resetGuard } from '../../guard/store';
+import { resetTransferStore, transferStore } from '../../transfers/store';
 
-const { backend } = vi.hoisted(() => {
+const { backend, dragDrop } = vi.hoisted(() => {
+  const dragDrop = {
+    handler: null as ((event: { payload: { type: string; paths: string[] } }) => void) | null,
+    unlisten: vi.fn(),
+  };
   const entry = (name: string, kind: string) => ({
     name,
     path: `/home/test/${name}`,
@@ -51,16 +56,32 @@ const { backend } = vi.hoisted(() => {
       bytes: 1,
     })),
     sftpTransferCancel: vi.fn(async () => {}),
+    classifyDragPaths: vi.fn(),
+    prepareDragOut: vi.fn(),
+    dragOutFiles: vi.fn(),
+    cleanupDragDir: vi.fn(async () => {}),
+    dragOutCapabilities: vi.fn(async () => ({ shellHook: 'ready', protocol: 1 })),
+    startDragOut: vi.fn(),
+    cleanupDragHandoff: vi.fn(async () => {}),
     writePreview: vi.fn(),
     writeExecute: vi.fn(),
   };
-  return { backend };
+  return { backend, dragDrop };
 });
 
 vi.mock('../../ssh', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../ssh')>();
   return { ...actual, ssh: backend };
 });
+
+vi.mock('@tauri-apps/api/webview', () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: (handler: (event: { payload: { type: string; paths: string[] } }) => void) => {
+      dragDrop.handler = handler;
+      return Promise.resolve(dragDrop.unlisten);
+    },
+  }),
+}));
 
 function server(overrides: Partial<Server> = {}): Server {
   return {
@@ -102,9 +123,15 @@ async function openContextDownload(wrapper: Awaited<ReturnType<typeof mountOnlin
 describe('FilesApp', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    dragDrop.handler = null;
     resetGuard();
+    resetTransferStore();
     window.localStorage.removeItem('lg.files.view');
     window.localStorage.removeItem('lg.files.icons');
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
   });
 
   it('asks to connect when there is no session', () => {
@@ -295,6 +322,103 @@ describe('FilesApp', () => {
       path: '/home/test/a.txt',
       kind: 'file',
     });
+    wrapper.unmount();
+  });
+
+  it('opens the transfer window from the active transfer status', async () => {
+    transferStore.begin({
+      id: 't1',
+      direction: 'download',
+      serverId: 'srv_1',
+      serverName: 'web-01',
+      name: 'a.txt',
+      kind: 'file',
+    });
+    const openApp = vi.fn();
+    const wrapper = mount(FilesApp, {
+      props: { server: online() },
+      attachTo: document.body,
+      global: {
+        stubs: { teleport: true },
+        provide: { 'lg:open-app': openApp },
+      },
+    });
+    await flushPromises();
+    await flushPromises();
+
+    const badge = wrapper.get('.lgfiles-status__transfer');
+    expect(badge.text()).toContain('1 个传输中');
+    await badge.trigger('click');
+    expect(openApp).toHaveBeenCalledWith('transfers');
+    wrapper.unmount();
+  });
+
+  it('ignores self-drop while a drag-out handoff is active', async () => {
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+    let resolveDragOut!: (value: {
+      status: 'canceled';
+      bytes: number;
+      saved: number;
+      failed: [];
+    }) => void;
+    const dragOutInput: {
+      current: {
+        onEvent: (event: { type: 'progress'; transferred: number; total: number | null }) => void;
+      } | null;
+    } = { current: null };
+    backend.startDragOut.mockImplementation(
+      (input) => {
+        dragOutInput.current = input;
+        return new Promise((resolve) => {
+          resolveDragOut = resolve;
+        });
+      },
+    );
+    backend.classifyDragPaths.mockRejectedValue(new Error('路径不可读'));
+
+    const wrapper = await mountOnline();
+    const row = wrapper.find('[data-path="/home/test/a.txt"]');
+    row.element.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+      }),
+    );
+    row.element.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 20,
+        clientY: 10,
+      }),
+    );
+    await flushPromises();
+
+    const view = wrapper.get('.lgfiles-view.is-active');
+    expect(view.classes()).toContain('is-drag-out-active');
+    expect(backend.prepareDragOut).not.toHaveBeenCalled();
+
+    dragOutInput.current?.onEvent({ type: 'progress', transferred: 1, total: 10 });
+    await flushPromises();
+    expect(view.find('.lgfiles-dropzone.is-transferring').exists()).toBe(false);
+    expect(view.classes()).not.toContain('is-drag-out-active');
+
+    dragDrop.handler?.({
+      payload: { type: 'drop', paths: ['C:/temp/drag/transfer-1/info.log'] },
+    });
+    await flushPromises();
+
+    expect(backend.classifyDragPaths).not.toHaveBeenCalled();
+    expect(view.text()).not.toContain('路径不可读');
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+
+    resolveDragOut({ status: 'canceled', bytes: 0, saved: 0, failed: [] });
+    await flushPromises();
+    expect(view.text()).not.toContain('拖出失败');
+    expect(view.classes()).not.toContain('is-drag-out-active');
     wrapper.unmount();
   });
 

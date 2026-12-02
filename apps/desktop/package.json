@@ -1,6 +1,6 @@
 {
   "name": "@lightguard/desktop",
-  "version": "0.18.0",
+  "version": "0.20.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,8 +10,9 @@
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "tauri": "tauri",
+    "shell:build": "cargo build --manifest-path shell-ext/Cargo.toml --release --target-dir src-tauri/target/shell-ext",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "pnpm shell:build && tauri build"
   },
   "dependencies": {
     "@lightguard/lightui": "workspace:*",

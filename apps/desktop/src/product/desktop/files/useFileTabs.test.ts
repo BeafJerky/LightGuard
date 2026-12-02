@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive } from 'vue';
 import { flushPromises } from '@vue/test-utils';
 import type { Server } from '../../types';
 import type { SshBackend } from '../../ssh/backend';
+import { resetTransferStore, transferStore } from '../../transfers/store';
 import { MAX_TABS, useFileTabs } from './useFileTabs';
+
+beforeEach(() => resetTransferStore());
 
 function entry(name: string, kind: 'file' | 'dir' = 'file') {
   return {
@@ -108,8 +111,12 @@ describe('useFileTabs', () => {
 
     await second.files.download(entry('a.txt'));
     await settle();
-    expect(first.files.downloads.value).toHaveLength(1);
-    expect(second.files.downloads.value[0].status).toBe('saved');
+    expect(transferStore.history.value).toHaveLength(1);
+    expect(transferStore.history.value[0]).toMatchObject({
+      direction: 'download',
+      name: 'a.txt',
+      status: 'saved',
+    });
   });
 
   it('closes to the left neighbor and reports the last tab', async () => {

@@ -8,6 +8,7 @@ export type DesktopAppKey =
   | 'processes'
   | 'connection'
   | 'files'
+  | 'transfers'
   | 'terminal'
   | 'docker';
 
@@ -84,6 +85,15 @@ export const DESKTOP_APPS: DesktopAppMeta[] = [
     tile: 'tile-files',
     width: 920,
     height: 600,
+  },
+  {
+    key: 'transfers',
+    title: '传输',
+    description: '上传、下载与拖拽任务',
+    icon: 'download',
+    tile: 'tile-transfers',
+    width: 760,
+    height: 560,
   },
   {
     key: 'docker',

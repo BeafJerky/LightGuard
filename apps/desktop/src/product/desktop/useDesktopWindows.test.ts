@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dragRestoreOrigin, useDesktopWindows } from './useDesktopWindows';
+import { DESKTOP_WINDOW_MIN_HEIGHT, DESKTOP_WINDOW_MIN_WIDTH } from './windowMetrics';
 
 function setup(width = 1440, height = 900, inset = 0, dockInset = 54) {
   const bounds = { width, height };
@@ -79,7 +80,7 @@ describe('desktop window bounds fitting', () => {
   });
 
   it('opens new windows inside the floating dock area', () => {
-    const height = 420;
+    const height = 520;
     const floating = setup(1440, height, 0, 6);
     floating.open('about');
     const floatWin = floating.windows.value[0];
@@ -111,6 +112,34 @@ describe('desktop window bounds fitting', () => {
     bottomInset.value = 54;
     fitToBounds();
     expect(win.y).toBe(900 - 54 - 400);
+  });
+
+  it('enforces the shared minimum window size', () => {
+    const { open, windows, fitToBounds } = setup(1440, 900);
+    open('terminal');
+    const win = windows.value[0];
+    win.w = 100;
+    win.h = 100;
+
+    fitToBounds();
+
+    expect(win.w).toBe(DESKTOP_WINDOW_MIN_WIDTH);
+    expect(win.h).toBe(DESKTOP_WINDOW_MIN_HEIGHT);
+  });
+
+  it('allows a window to follow a desktop smaller than the minimum', () => {
+    const { open, windows, bounds, fitToBounds } = setup(420, 320);
+    open('terminal');
+    const win = windows.value[0];
+    win.w = 800;
+    win.h = 600;
+
+    bounds.width = 420;
+    bounds.height = 320;
+    fitToBounds();
+
+    expect(win.w).toBeLessThanOrEqual(420);
+    expect(win.h).toBeLessThanOrEqual(320 - 54);
   });
 
   it('ignores transient degenerate measurements', () => {

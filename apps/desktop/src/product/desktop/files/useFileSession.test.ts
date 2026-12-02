@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive } from 'vue';
 import type { Server } from '../../types';
 import type { SshBackend } from '../../ssh/backend';
+import { resetTransferStore, transferStore } from '../../transfers/store';
 import { useFileSession } from './useFileSession';
+
+beforeEach(() => resetTransferStore());
 
 function entry(name: string, kind: 'file' | 'dir' = 'file') {
   return {
@@ -74,7 +77,12 @@ describe('useFileSession', () => {
     session.enqueueDownload(entry('a.txt'), 'file');
     await Promise.resolve();
     await Promise.resolve();
-    expect(session.downloads.value[0].status).toBe('saved');
+    expect(transferStore.history.value[0]).toMatchObject({
+      direction: 'download',
+      name: 'a.txt',
+      serverName: 'web-01',
+      status: 'saved',
+    });
   });
 
   it('persists view mode and icon scheme', () => {

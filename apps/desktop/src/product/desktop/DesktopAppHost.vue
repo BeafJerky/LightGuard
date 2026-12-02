@@ -8,6 +8,7 @@ import PerformanceApp from './PerformanceApp.vue';
 import ProcessesApp from './ProcessesApp.vue';
 import SystemInfoApp from './SystemInfoApp.vue';
 import TerminalApp from './TerminalApp.vue';
+import TransferApp from '../transfers/TransferApp.vue';
 import type { DesktopAppKey } from './apps';
 import type { Server } from '../types';
 
@@ -35,6 +36,7 @@ const emit = defineEmits<{ disconnect: []; close: [] }>();
     @disconnect="emit('disconnect')"
   />
   <FilesApp v-else-if="app === 'files'" :server="server" @close-window="emit('close')" />
+  <TransferApp v-else-if="app === 'transfers'" />
   <DockerApp v-else-if="app === 'docker'" :server="server" />
   <TerminalApp v-else :server="server" />
 </template>

@@ -2,6 +2,7 @@ node_modules/
 dist/
 coverage/
 apps/desktop/src-tauri/target/
+apps/desktop/shell-ext/target/
 apps/desktop/src-tauri/gen/
 .vite/
 *.tsbuildinfo

@@ -37,6 +37,7 @@ const emit = defineEmits<{
   refresh: [];
   context: [payload: { entry: FileEntry; x: number; y: number }];
   'open-tab': [entry: FileEntry];
+  'drag-out': [entries: FileEntry[]];
 }>();
 
 const selectedSet = computed(() => new Set(props.selectedPaths ?? [props.selected]));
@@ -46,6 +47,39 @@ function onAuxClick(event: MouseEvent, entry: FileEntry) {
   event.preventDefault();
   if ((entry.targetKind ?? entry.kind) !== 'dir') return;
   emit('open-tab', entry);
+}
+
+// 拖出下载：按住左键移动超过阈值即触发原生拖出；拖出后抑制本次 click 选中。
+const dragStart = ref<{ x: number; y: number; entry: FileEntry } | null>(null);
+const dragged = ref(false);
+
+function onRowPointerDown(event: PointerEvent, entry: FileEntry) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  dragStart.value = { x: event.clientX, y: event.clientY, entry };
+  dragged.value = false;
+}
+
+function onRowPointerMove(event: PointerEvent) {
+  const start = dragStart.value;
+  if (!start || dragged.value) return;
+  if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 6) return;
+  event.preventDefault();
+  dragged.value = true;
+  const selectedEntries = props.entries.filter((entry) => selectedSet.value.has(entry.path));
+  emit('drag-out', selectedEntries.length ? selectedEntries : [start.entry]);
+}
+
+function onRowPointerUp() {
+  dragStart.value = null;
+}
+
+function onRowClick(event: MouseEvent, entry: FileEntry) {
+  if (dragged.value) {
+    dragged.value = false;
+    return;
+  }
+  emit('select', entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
 }
 
 const DETAIL_ROW_HEIGHT = 40;
@@ -297,9 +331,12 @@ watch(() => props.resetKey, async () => {
             role="option"
             :aria-selected="selected === cell.entry.path"
             :title="cell.entry.name"
-            @click="emit('select', cell.entry, { toggle: $event.ctrlKey || $event.metaKey, range: $event.shiftKey })"
+            @click="onRowClick($event, cell.entry)"
             @dblclick="emit('open', cell.entry)"
             @auxclick="onAuxClick($event, cell.entry)"
+            @pointerdown="onRowPointerDown($event, cell.entry)"
+            @pointermove="onRowPointerMove"
+            @pointerup="onRowPointerUp"
             @contextmenu.prevent="emit('context', { entry: cell.entry, x: $event.clientX, y: $event.clientY })"
           >
             <FileIcon :entry="cell.entry" :scheme="scheme" :size="52" />
@@ -318,9 +355,12 @@ watch(() => props.resetKey, async () => {
           :data-path="row.entry.path"
           role="option"
           :aria-selected="selected === row.entry.path"
-          @click="emit('select', row.entry, { toggle: $event.ctrlKey || $event.metaKey, range: $event.shiftKey })"
+          @click="onRowClick($event, row.entry)"
           @dblclick="emit('open', row.entry)"
           @auxclick="onAuxClick($event, row.entry)"
+          @pointerdown="onRowPointerDown($event, row.entry)"
+          @pointermove="onRowPointerMove"
+          @pointerup="onRowPointerUp"
           @contextmenu.prevent="emit('context', { entry: row.entry, x: $event.clientX, y: $event.clientY })"
         >
           <span class="lgfiles-list__cell is-name">

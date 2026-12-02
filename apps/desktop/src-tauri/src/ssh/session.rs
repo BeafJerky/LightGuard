@@ -149,7 +149,7 @@ async fn exec_probe(
 
 /// 部分服务器先发 EOF/Close，再补 ExitStatus；给一个短暂的收尾窗口，
 /// 否则 `sudo -n true` 这类无输出命令会被误判为失败。
-async fn settle_exit_status(
+pub(crate) async fn settle_exit_status(
     channel: &mut russh::Channel<russh::client::Msg>,
     mut code: Option<u32>,
 ) -> Option<u32> {
@@ -642,6 +642,27 @@ mod tests {
             }
         }
         assert!(!String::from_utf8_lossy(&output).trim().is_empty());
+
+        let silent = crate::ssh::sampler::exec_command(
+            &outcome.entry.handle,
+            "true",
+            Duration::from_secs(8),
+            1024,
+            false,
+        )
+        .await
+        .expect("silent command");
+        assert!(silent.is_empty());
+
+        let mut collector = CollectorState::default();
+        let sample = crate::ssh::sampler::collect_sample(
+            &outcome.entry.handle,
+            &mut collector,
+            true,
+        )
+        .await
+        .expect("read-only sample");
+        assert!(sample.cores > 0);
 
         let _ = outcome
             .entry

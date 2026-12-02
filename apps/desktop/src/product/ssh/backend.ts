@@ -250,7 +250,7 @@ export interface WriteEvent {
   active: boolean;
 }
 
-export type WriteKind = 'mkdir' | 'upload' | 'rename' | 'delete' | 'chmod';
+export type WriteKind = 'mkdir' | 'upload' | 'upload-dir' | 'rename' | 'delete' | 'chmod';
 
 export interface WritePreviewInput {
   serverId: string;
@@ -280,6 +280,70 @@ export interface UploadSource {
   path: string;
   name: string;
   size: number;
+}
+
+export interface ArchiveReport {
+  fileCount: number;
+  totalBytes: number;
+  entries: string[];
+}
+
+export interface DragUploadItem {
+  path: string;
+  name: string;
+  size: number;
+  isDir: boolean;
+  fileCount: number;
+}
+
+export interface DragOutEntry {
+  path: string;
+  kind: FileKind;
+}
+
+export interface DragOutReady {
+  transferId: string;
+  localPaths: string[];
+  fellBackToArchive: boolean;
+}
+
+export interface PrepareUploadDirResult {
+  archivePath: string;
+  transferId: string;
+  report: ArchiveReport;
+}
+
+export interface PrepareDragOutInput {
+  serverId: string;
+  entries: DragOutEntry[];
+  onEvent: (event: TransferProgress) => void;
+}
+
+export type DragOutStatus = 'saved' | 'canceled' | 'unsupported' | 'partial';
+
+export interface DragOutFailure {
+  name: string;
+  message: string;
+}
+
+export interface DragOutResult {
+  status: DragOutStatus;
+  destination?: string;
+  bytes: number;
+  saved: number;
+  failed: DragOutFailure[];
+}
+
+export interface DragOutCapabilities {
+  shellHook: 'ready' | 'missing' | 'stale';
+  protocol: number;
+}
+
+export interface StartDragOutInput {
+  serverId: string;
+  entries: DragOutEntry[];
+  transferId: string;
+  onEvent: (event: TransferProgress) => void;
 }
 
 export interface WriteProgress {
@@ -495,6 +559,14 @@ export interface SshBackend {
   writeExecute(previewId: string, onEvent?: Channel<WriteProgress>): Promise<WriteResult>;
   writeRollback(auditId: number): Promise<WriteResult>;
   pickUploadPaths(): Promise<UploadSource[]>;
+  classifyDragPaths(paths: string[]): Promise<DragUploadItem[]>;
+  prepareUploadDir(dirs: string[]): Promise<PrepareUploadDirResult>;
+  prepareDragOut(input: PrepareDragOutInput): Promise<DragOutReady>;
+  dragOutFiles(transferId: string, paths: string[]): Promise<string>;
+  cleanupDragDir(transferId: string): Promise<void>;
+  dragOutCapabilities(): Promise<DragOutCapabilities>;
+  startDragOut(input: StartDragOutInput): Promise<DragOutResult>;
+  cleanupDragHandoff(requestId: string): Promise<void>;
   auditList(limit: number, offset: number): Promise<AuditEntry[]>;
   alertsList(filter: AlertFilterName, limit: number, offset: number): Promise<AlertsListResult>;
   alertsIgnore(alertId: number, reason: string, untilMs: number): Promise<void>;

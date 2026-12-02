@@ -47,6 +47,15 @@ pub fn tar_command(parent: &str, base: &str) -> String {
     )
 }
 
+/// 拖出目录专用：`-h` 解引用 symlink，避免本地解压产生 Windows symlink。
+pub fn tar_command_deref(parent: &str, base: &str) -> String {
+    format!(
+        "tar -C {} -czhf - -- {}",
+        shell_quote(parent),
+        shell_quote(base)
+    )
+}
+
 /// 上传的临时文件：`<remote>.<transfer_id>.lgpart`。与本地下载的 `.lgpart`
 /// 同名规则，便于取消/断线时统一清理。
 pub fn upload_part_path(remote: &str, transfer_id: &str) -> String {
@@ -322,7 +331,21 @@ pub async fn download_dir(
     target: &Path,
     transfer_id: &str,
     cancel: &AtomicBool,
+    progress: impl FnMut(u64, Option<u64>),
+) -> Result<TransferOutcome, SshError> {
+    download_dir_with_deref(handle, client, remote_path, target, transfer_id, cancel, progress, false).await
+}
+
+/// `deref=true` 时远端打包解引用 symlink（拖出目录用）。
+pub async fn download_dir_with_deref(
+    handle: &russh::client::Handle<ClientHandler>,
+    client: &SftpSession,
+    remote_path: &str,
+    target: &Path,
+    transfer_id: &str,
+    cancel: &AtomicBool,
     mut progress: impl FnMut(u64, Option<u64>),
+    deref: bool,
 ) -> Result<TransferOutcome, SshError> {
     if cancel.load(Ordering::SeqCst) {
         return Ok(TransferOutcome::Canceled { bytes: 0 });
@@ -333,7 +356,11 @@ pub async fn download_dir(
         .await
         .map_err(|error| map_error(error, remote_path))?;
     let (parent, base) = split_for_tar(&canonical)?;
-    let command = tar_command(&parent, &base);
+    let command = if deref {
+        tar_command_deref(&parent, &base)
+    } else {
+        tar_command(&parent, &base)
+    };
 
     let mut channel = handle
         .channel_open_session()
@@ -513,6 +540,174 @@ pub async fn download_dir(
             progress(transferred, None);
             finalize(target, &part, transferred).await
         }
+    }
+}
+
+
+/// 把远端目录 tar.gz 直接写入目标流；不落地中间压缩包。
+/// 调用方负责在失败 / 取消时删除已创建的目标文件夹。
+pub async fn stream_remote_dir<W>(
+    handle: &russh::client::Handle<ClientHandler>,
+    client: &SftpSession,
+    remote_path: &str,
+    mut writer: W,
+    transfer_id: &str,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u64, Option<u64>),
+) -> Result<TransferOutcome, SshError>
+where
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    let _ = transfer_id;
+    if cancel.load(Ordering::SeqCst) {
+        return Ok(TransferOutcome::Canceled { bytes: 0 });
+    }
+    validate_remote_path(remote_path)?;
+    let canonical = client
+        .canonicalize(remote_path)
+        .await
+        .map_err(|error| map_error(error, remote_path))?;
+    let (parent, base) = split_for_tar(&canonical)?;
+    let command = tar_command_deref(&parent, &base);
+
+    let mut channel = handle
+        .channel_open_session()
+        .await
+        .map_err(|error| SshError::transfer_failed(format!("打开打包通道失败：{error}")))?;
+    if cancel.load(Ordering::SeqCst) {
+        let _ = channel.close().await;
+        return Ok(TransferOutcome::Canceled { bytes: 0 });
+    }
+    channel
+        .exec(true, command)
+        .await
+        .map_err(|error| SshError::transfer_failed(format!("启动远端打包失败：{error}")))?;
+
+    let mut stderr = Vec::new();
+    let mut transferred = 0u64;
+    let mut last_emit = Instant::now();
+    let mut last_data = Instant::now();
+    let mut ticker = tokio::time::interval(Duration::from_millis(200));
+    progress(0, None);
+
+    let mut stop = loop {
+        tokio::select! {
+            _ = ticker.tick() => {
+                if cancel.load(Ordering::SeqCst) {
+                    break Stop::Cancel;
+                }
+                if last_data.elapsed() >= IDLE_TIMEOUT {
+                    break Stop::Idle;
+                }
+            }
+            message = channel.wait() => match message {
+                Some(ChannelMsg::Data { data }) => {
+                    if let Err(error) = writer.write_all(&data).await {
+                        let _ = channel.close().await;
+                        return Err(SshError::transfer_failed(format!("写入目标目录失败：{error}")));
+                    }
+                    transferred += data.len() as u64;
+                    last_data = Instant::now();
+                    if last_emit.elapsed() >= PROGRESS_INTERVAL {
+                        progress(transferred, None);
+                        last_emit = Instant::now();
+                    }
+                }
+                Some(ChannelMsg::ExtendedData { data, .. }) => {
+                    collect_stderr(&mut stderr, &data);
+                }
+                Some(ChannelMsg::ExitStatus { exit_status }) => break Stop::Done(Some(exit_status)),
+                Some(ChannelMsg::ExitSignal { signal_name, error_message, .. }) => {
+                    break Stop::Signal(signal_label(&signal_name, &error_message));
+                }
+                Some(ChannelMsg::Close) | Some(ChannelMsg::Eof) | None => break Stop::Done(None),
+                Some(_) => {}
+            }
+        }
+    };
+
+    if matches!(stop, Stop::Done(None)) {
+        let deadline = tokio::time::Instant::now() + STATUS_GRACE;
+        stop = loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break Stop::Done(None);
+            }
+            match tokio::time::timeout(remaining, channel.wait()).await {
+                Err(_) => break Stop::Done(None),
+                Ok(Some(ChannelMsg::Data { data })) => {
+                    if let Err(error) = writer.write_all(&data).await {
+                        return Err(SshError::transfer_failed(format!("写入目标目录失败：{error}")));
+                    }
+                    transferred += data.len() as u64;
+                    if last_emit.elapsed() >= PROGRESS_INTERVAL {
+                        progress(transferred, None);
+                        last_emit = Instant::now();
+                    }
+                }
+                Ok(Some(ChannelMsg::ExtendedData { data, .. })) => {
+                    collect_stderr(&mut stderr, &data);
+                }
+                Ok(Some(ChannelMsg::ExitStatus { exit_status })) => {
+                    break Stop::Done(Some(exit_status));
+                }
+                Ok(Some(ChannelMsg::ExitSignal { signal_name, error_message, .. })) => {
+                    break Stop::Signal(signal_label(&signal_name, &error_message));
+                }
+                Ok(Some(ChannelMsg::Close)) | Ok(Some(ChannelMsg::Eof)) | Ok(None) => {
+                    break Stop::Done(None);
+                }
+                Ok(Some(_)) => {}
+            }
+        };
+    }
+
+    match stop {
+        Stop::Cancel => {
+            let _ = channel.close().await;
+            Ok(TransferOutcome::Canceled { bytes: transferred })
+        }
+        Stop::Idle => {
+            let _ = channel.close().await;
+            Err(SshError::transfer_failed("远端打包空闲超时（60 秒）"))
+        }
+        Stop::Signal(label) => {
+            let _ = channel.close().await;
+            let detail = String::from_utf8_lossy(&stderr);
+            Err(SshError::transfer_failed(format!(
+                "远端 tar 被信号 {label} 终止{}",
+                if detail.trim().is_empty() { String::new() } else { format!("：{}", detail.trim()) }
+            )))
+        }
+        Stop::Done(code) => match code {
+            Some(0) => {
+                if transferred == 0 {
+                    return Err(SshError::transfer_failed("远端未返回打包内容"));
+                }
+                writer
+                    .flush()
+                    .await
+                    .map_err(|error| SshError::transfer_failed(format!("写入目标目录失败：{error}")))?;
+                progress(transferred, None);
+                Ok(TransferOutcome::Saved { bytes: transferred })
+            }
+            Some(exit_status) => {
+                let detail = String::from_utf8_lossy(&stderr);
+                Err(SshError::transfer_failed(if detail.trim().is_empty() {
+                    format!("远端 tar 退出码 {exit_status}")
+                } else {
+                    format!("远端 tar 退出码 {exit_status}：{}", detail.trim())
+                }))
+            }
+            None => {
+                let detail = String::from_utf8_lossy(&stderr);
+                Err(SshError::transfer_failed(if detail.trim().is_empty() {
+                    "远端未报告打包退出状态，归档可能不完整".to_string()
+                } else {
+                    format!("远端未报告打包退出状态，归档可能不完整：{}", detail.trim())
+                }))
+            }
+        },
     }
 }
 

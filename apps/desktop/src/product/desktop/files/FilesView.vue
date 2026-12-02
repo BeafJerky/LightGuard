@@ -15,6 +15,10 @@ import RenameDialog from './RenameDialog.vue';
 import PermissionDialog from './PermissionDialog.vue';
 import DeleteDialog from './DeleteDialog.vue';
 import UploadDialog from './UploadDialog.vue';
+import UploadDirDialog from './UploadDirDialog.vue';
+import { useDragUpload } from './useDragUpload';
+import { useDragOut } from './useDragOut';
+import type { ArchiveReport, DragOutEntry } from '../../ssh';
 import SearchPanel from './SearchPanel.vue';
 import { pathCrumbs, visibleCrumbs } from './breadcrumb';
 import {
@@ -24,6 +28,8 @@ import {
   toggleFavorite,
 } from './favorites';
 import { resolveIconScheme, type IconScheme } from './iconScheme';
+import { transferStore } from '../../transfers/store';
+import type { DesktopAppKey } from '../apps';
 import type { FileTab } from './useFileTabs';
 import type { SortKey } from './listModel';
 
@@ -31,6 +37,7 @@ const props = defineProps<{ tab: FileTab; server: Server; active: boolean }>();
 const emit = defineEmits<{ 'open-tab': [path: string] }>();
 const files = props.tab.files;
 const scope = inject(LG_SCOPE_KEY, null);
+const openApp = inject<(key: DesktopAppKey) => void>('lg:open-app', () => undefined);
 const themeId = computed(() => scope?.value.theme.id ?? 'light');
 const iconScheme = computed(() => resolveIconScheme(files.iconScheme.value, themeId.value));
 
@@ -92,9 +99,7 @@ const statusText = computed(() => {
   }
   return parts.join(' · ');
 });
-const activeDownloads = computed(() =>
-  files.downloads.value.filter((task) => task.status === 'waiting' || task.status === 'running'),
-);
+const activeTransfers = computed(() => transferStore.active.value.length);
 const crumbs = computed(() => pathCrumbs(files.currentPath.value || '/'));
 const crumbView = computed(() => visibleCrumbs(crumbs.value));
 // 「连接已断开」只在曾经建立过会话时才有意义；从未连接时提示先连接。
@@ -330,6 +335,81 @@ async function onUploaded(count: number) {
   await files.refresh();
 }
 
+// 拖入上传：文件走现有 UploadDialog，目录走 upload-dir；混合时先目录后文件。
+const uploadDirOpen = ref(false);
+const uploadDirArchive = ref('');
+const uploadDirTransferId = ref('');
+const uploadDirReport = ref<ArchiveReport>({ fileCount: 0, totalBytes: 0, entries: [] });
+const pendingFileBatch = ref<string[] | null>(null);
+
+async function openUploadPaths(paths: string[]) {
+  if (permit.value.locked) {
+    openPermitPanel();
+    return;
+  }
+  const items = await ssh.classifyDragPaths(paths);
+  uploadFiles.value = items
+    .filter((item) => !item.isDir)
+    .map((item) => ({ path: item.path, name: item.name, size: item.size }));
+  if (uploadFiles.value.length) uploadOpen.value = true;
+}
+
+async function openUploadDirs(dirs: string[]) {
+  if (permit.value.locked) {
+    openPermitPanel();
+    return;
+  }
+  try {
+    const prepared = await ssh.prepareUploadDir(dirs);
+    uploadDirArchive.value = prepared.archivePath;
+    uploadDirTransferId.value = prepared.transferId;
+    uploadDirReport.value = prepared.report;
+    uploadDirOpen.value = true;
+  } catch (caught) {
+    files.notice.value = String(caught);
+  }
+}
+
+function closeUploadDir() {
+  uploadDirOpen.value = false;
+  if (uploadDirTransferId.value) void ssh.cleanupDragDir(uploadDirTransferId.value);
+  uploadDirTransferId.value = '';
+  pendingFileBatch.value = null;
+}
+
+async function onDirUploaded(count: number) {
+  const queued = pendingFileBatch.value;
+  closeUploadDir();
+  toast({ title: '已上传目录', message: `${count} 个文件`, tone: 'success' });
+  await files.refresh();
+  if (queued?.length) await openUploadPaths(queued);
+}
+
+// 拖出下载：CopyHook 目标确认后直接传输；旧临时副本只在能力缺失时回退。
+const dragOut = useDragOut(props.server.id, props.server.name || props.server.id);
+
+const dragUpload = useDragUpload({
+  active: computed(() => props.active && !dragOut.busy.value),
+  dir: computed(() => files.currentPath.value),
+  serverId: props.server.id,
+  onFiles: (paths) => {
+    if (uploadDirOpen.value) pendingFileBatch.value = paths;
+    else void openUploadPaths(paths);
+  },
+  onDirs: (dirs) => void openUploadDirs(dirs),
+  onError: (message) => {
+    files.notice.value = message;
+  },
+});
+
+function onDragOut(entries: FileEntry[]) {
+  const payload: DragOutEntry[] = entries.map((entry) => ({
+    path: entry.path,
+    kind: entry.targetKind ?? entry.kind,
+  }));
+  void dragOut.start(payload);
+}
+
 async function onSearchOpen(entry: FileEntry) {
   searchOpen.value = false;
   const index = entry.path.lastIndexOf('/');
@@ -439,7 +519,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootRef" class="lgfiles-view" :class="{ 'is-active': active }">
+  <div ref="rootRef" class="lgfiles-view" :class="{ 'is-active': active, 'is-drag-out-active': dragOut.phase.value === 'dragging' }">
     <div v-if="!files.canUse.value" class="lgfiles-blank">
       <LgIcon name="folder" :size="30" />
       <strong>{{ sessionLost ? '连接已断开' : '请先连接服务器' }}</strong>
@@ -761,6 +841,7 @@ onBeforeUnmount(() => {
             :offline="files.offline.value"
             @select="onRowSelect"
             @open="files.open"
+            @drag-out="onDragOut"
             @sort="files.toggleSort"
             @back="files.goUp()"
             @refresh="files.refresh()"
@@ -769,10 +850,15 @@ onBeforeUnmount(() => {
           />
           <footer class="lgfiles-status">
             <span>{{ statusText }}</span>
-            <span v-if="activeDownloads.length" class="lgfiles-status__transfer">
+            <button
+              v-if="activeTransfers"
+              type="button"
+              class="lgfiles-status__transfer"
+              @click="openApp('transfers')"
+            >
               <LgIcon name="download" :size="14" />
-              {{ activeDownloads.length }} 个传输中
-            </span>
+              {{ activeTransfers }} 个传输中
+            </button>
           </footer>
         </section>
 
@@ -845,26 +931,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="files.downloads.value.length" class="lgfiles-downloads">
-        <article v-for="task in files.downloads.value" :key="task.id" :class="`is-${task.status}`">
-          <div class="lgfiles-downloads__text">
-            <strong>{{ task.name }}</strong>
-            <span>{{ task.message }}</span>
-          </div>
-          <div class="lgfiles-downloads__bar">
-            <i :style="{ width: `${task.total ? Math.min(100, (task.transferred / task.total) * 100) : 8}%` }" />
-          </div>
-          <button
-            v-if="task.status === 'waiting' || task.status === 'running'"
-            type="button"
-            @click="files.cancelDownload(task.id)"
-          >
-            取消
-          </button>
-          <button v-else type="button" @click="files.removeDownload(task.id)">关闭</button>
-        </article>
-      </div>
-
       <div v-if="files.offline.value" class="lgfiles-offline">
         <strong>连接已断开</strong>
         <span>当前列表为最后一次结果，重新连接后点击刷新。</span>
@@ -931,6 +997,29 @@ onBeforeUnmount(() => {
       @need-permit="onWriteNeedPermit(closeUpload)"
       @view-audit="onViewAudit"
     />
+    <UploadDirDialog
+      v-if="uploadDirOpen"
+      :open="uploadDirOpen"
+      :server-id="server.id"
+      :server-name="server.name || server.id"
+      :dir="files.currentPath.value"
+      :archive-path="uploadDirArchive"
+      :transfer-id="uploadDirTransferId"
+      :report="uploadDirReport"
+      @close="closeUploadDir"
+      @uploaded="onDirUploaded"
+      @need-permit="onWriteNeedPermit(closeUploadDir)"
+      @view-audit="onViewAudit"
+    />
+    <div v-if="dragUpload.dragOver.value" class="lgfiles-dropzone" aria-hidden="true">
+      松开以上传到当前目录
+    </div>
+    <div v-else-if="dragOut.phase.value === 'legacy-preparing'" class="lgfiles-dropzone is-preparing" role="status">
+      正在准备拖拽…
+      <template v-if="dragOut.progress.value">
+        {{ dragOut.progress.value.transferred }} B
+      </template>
+    </div>
     <SearchPanel
       v-if="searchOpen"
       :open="searchOpen"

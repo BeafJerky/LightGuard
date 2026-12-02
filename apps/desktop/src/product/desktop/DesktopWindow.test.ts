@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import DesktopWindow from './DesktopWindow.vue';
 import type { DesktopWindowState } from './useDesktopWindows';
+import { DESKTOP_WINDOW_MIN_HEIGHT, DESKTOP_WINDOW_MIN_WIDTH } from './windowMetrics';
 import type { Server } from '../types';
 
 const server = { id: 'srv-1', name: 'Hermers', status: 'online' } as unknown as Server;
@@ -73,6 +74,25 @@ afterEach(() => {
 });
 
 describe('DesktopWindow drag restore', () => {
+  it('stops resizing at the shared minimum size', () => {
+    const wrapper = mountWindow(makeWin());
+    const east = wrapper.get('.lgdesk-win__resize.is-e');
+    const south = wrapper.get('.lgdesk-win__resize.is-s');
+
+    pointerDown(east.element, 800, 300);
+    pointerMove(100, 300);
+    pointerUp();
+    let last = wrapper.emitted('resize')?.at(-1) as number[] | undefined;
+    expect(last?.[2]).toBe(DESKTOP_WINDOW_MIN_WIDTH);
+
+    pointerDown(south.element, 400, 500);
+    pointerMove(400, 100);
+    pointerUp();
+    last = wrapper.emitted('resize')?.at(-1) as number[] | undefined;
+    expect(last?.[3]).toBe(DESKTOP_WINDOW_MIN_HEIGHT);
+    wrapper.unmount();
+  });
+
   it('restores a maximized window on title pointerdown and follows the drag', () => {
     vi.spyOn(performance, 'now').mockReturnValue(1000);
     const wrapper = mountWindow(makeWin({ maximized: true, restore: { x: 40, y: 60, w: 800, h: 500 } }));

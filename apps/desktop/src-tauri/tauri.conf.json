@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "LightGuard",
-  "version": "0.18.0",
+  "version": "0.20.1",
   "identifier": "com.lightguard.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://127.0.0.1:5178",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm build && pnpm shell:build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -49,6 +49,9 @@
     "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "category": "DeveloperTool",
+    "resources": {
+      "target/shell-ext/release/lightguard_drag_hook.dll": "shell/LightGuardDragHook-v1-20261202.dll"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

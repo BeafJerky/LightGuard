@@ -48,6 +48,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri -> target
+      - name: Build shell extension
+        run: cargo build --manifest-path apps/desktop/shell-ext/Cargo.toml --release --target-dir apps/desktop/src-tauri/target/shell-ext
       - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib --locked
         env:
           CARGO_TERM_COLOR: always

@@ -379,6 +379,22 @@
   }
 }
 
+@container docker (max-width: 560px) {
+  .lgdocker-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lgdocker-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .lgdocker-row__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 .lgdocker-toolbar {
   display: flex;
   flex-wrap: wrap;

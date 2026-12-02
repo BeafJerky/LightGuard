@@ -512,6 +512,7 @@
 
 .lgfiles-status__transfer {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 4px;
   padding: 0;
@@ -519,11 +520,19 @@
   background: none;
   color: var(--lg-primary);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .lgfiles-status__transfer:hover {
   text-decoration: underline;
+}
+
+.lgfiles-status > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lgfiles-preview {
@@ -1042,9 +1051,14 @@
   .lgfiles-toolbar__divider {
     margin: 0 2px;
   }
+
+  .lgfiles-status {
+    gap: 8px;
+    padding: 0 12px;
+  }
 }
 
-@container (max-width: 520px) {
+@container (max-width: 560px) {
   .lgfiles-list__head,
   .lgfiles-list__row {
     grid-template-columns: minmax(120px, 1fr) 78px 120px;

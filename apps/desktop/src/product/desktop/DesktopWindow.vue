@@ -5,6 +5,7 @@ import DesktopAppHost from './DesktopAppHost.vue';
 import { appMeta, type DesktopAppKey } from './apps';
 import type { DesktopWindowState } from './useDesktopWindows';
 import { dragRestoreOrigin } from './useDesktopWindows';
+import { DESKTOP_WINDOW_MIN_HEIGHT, DESKTOP_WINDOW_MIN_WIDTH } from './windowMetrics';
 import type { Server } from '../types';
 
 const props = defineProps<{
@@ -56,8 +57,8 @@ let resizeDrag: {
   direction: string;
 } | null = null;
 
-const MIN_W = 360;
-const MIN_H = 240;
+const MIN_W = DESKTOP_WINDOW_MIN_WIDTH;
+const MIN_H = DESKTOP_WINDOW_MIN_HEIGHT;
 const DRAG_RESTORE_THRESHOLD = 4;
 
 let pendingRestore: {

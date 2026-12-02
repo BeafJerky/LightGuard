@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { appMeta, type DesktopAppKey } from './apps';
+import { DESKTOP_WINDOW_MIN_HEIGHT, DESKTOP_WINDOW_MIN_WIDTH } from './windowMetrics';
 
 export interface DesktopWindowState {
   app: DesktopAppKey;
@@ -17,8 +18,6 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
-const MIN_W = 320;
-const MIN_H = 240;
 const TASKBAR_HEIGHT = 54;
 
 interface Rect {
@@ -38,8 +37,8 @@ function fitRect(
   const usableH = Math.max(120, height - bottomInset);
   const maxW = Math.max(160, width);
   const maxH = Math.max(120, usableH - topInset);
-  rect.w = clamp(rect.w, Math.min(MIN_W, maxW), maxW);
-  rect.h = clamp(rect.h, Math.min(MIN_H, maxH), maxH);
+  rect.w = clamp(rect.w, Math.min(DESKTOP_WINDOW_MIN_WIDTH, maxW), maxW);
+  rect.h = clamp(rect.h, Math.min(DESKTOP_WINDOW_MIN_HEIGHT, maxH), maxH);
   rect.x = clamp(rect.x, 0, Math.max(0, width - rect.w));
   rect.y = clamp(rect.y, topInset, Math.max(topInset, usableH - rect.h));
 }
@@ -84,8 +83,8 @@ export function useDesktopWindows(
     const { width: shellWidth, height: shellHeight } = getBounds();
     const W = Math.max(360, shellWidth || window.innerWidth);
     const H = Math.max(320, shellHeight || window.innerHeight);
-    const w = clamp(meta.width, 320, Math.max(320, W - 40));
-    const h = clamp(meta.height, 260, Math.max(260, H - 110));
+    const w = clamp(meta.width, DESKTOP_WINDOW_MIN_WIDTH, Math.max(DESKTOP_WINDOW_MIN_WIDTH, W - 40));
+    const h = clamp(meta.height, DESKTOP_WINDOW_MIN_HEIGHT, Math.max(DESKTOP_WINDOW_MIN_HEIGHT, H - 110));
     const topInset = Math.max(0, getTopInset());
     const bottomInset = Math.max(0, getBottomInset());
     const offset = (windows.value.length % 5) * 26;

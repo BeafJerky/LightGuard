@@ -708,7 +708,12 @@
   }
 }
 
-@container (max-width: 470px) {
+@container (max-width: 540px) {
+  .lgapp {
+    gap: 12px;
+    padding: 12px;
+  }
+
   .lgapp-spec-grid,
   .lgapp-spec-grid.is-three,
   .lgapp-kpis,

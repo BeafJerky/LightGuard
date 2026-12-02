@@ -177,6 +177,68 @@ pub fn extract_archive(
     Ok(report)
 }
 
+/// 流式解包远端目录 tar.gz。`strip_top_level=true` 时去掉归档最外层目录，
+/// 把内容直接写入已经创建好的目标文件夹。
+pub fn extract_tar_gz_stream<R: std::io::Read>(
+    reader: R,
+    target: &Path,
+    limits: &ArchiveLimits,
+    strip_top_level: bool,
+) -> Result<ArchiveReport, SshError> {
+    let dec = flate2::read::GzDecoder::new(reader);
+    let mut ar = tar::Archive::new(dec);
+    ar.set_overwrite(true);
+    let mut count = 0usize;
+    let mut bytes = 0u64;
+    let mut entries = Vec::new();
+    for entry in ar.entries().map_err(transfer_err)? {
+        let mut entry = entry.map_err(transfer_err)?;
+        let entry_type = entry.header().entry_type();
+        if !(entry_type.is_file() || entry_type.is_dir()) {
+            return Err(SshError::invalid_input("压缩包含不支持的条目类型"));
+        }
+        let name = entry
+            .path()
+            .map_err(transfer_err)?
+            .to_string_lossy()
+            .replace('\\', "/");
+        validate_entry_name(&name)?;
+        let relative = if strip_top_level {
+            name.split_once('/').map(|(_, rest)| rest).unwrap_or("")
+        } else {
+            name.as_str()
+        };
+        if relative.is_empty() {
+            continue;
+        }
+        validate_entry_name(relative)?;
+        if entry_type.is_file() {
+            count += 1;
+            bytes += entry.header().size().unwrap_or(0);
+            if count > limits.max_files {
+                return Err(SshError::invalid_input(format!(
+                    "文件数超过上限 {}",
+                    limits.max_files
+                )));
+            }
+            if bytes > limits.max_total_bytes {
+                return Err(SshError::invalid_input("总大小超过上限 2 GiB"));
+            }
+        }
+        entries.push(relative.to_string());
+        let destination = target.join(relative);
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent).map_err(transfer_err)?;
+        }
+        entry.unpack(&destination).map_err(transfer_err)?;
+    }
+    Ok(ArchiveReport {
+        file_count: count,
+        total_bytes: bytes,
+        entries,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,6 +304,86 @@ mod tests {
         let limits = ArchiveLimits { max_files: 2, max_total_bytes: 1024 };
         let arc = root.join("out.tar.gz");
         assert!(compress_dirs(&[&src], &arc, &limits).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn extract_stream_roundtrip() {
+        let root = tmp("stream");
+        let src = root.join("src");
+        fs::create_dir_all(src.join("sub")).unwrap();
+        fs::write(src.join("a.txt"), b"hello").unwrap();
+        fs::write(src.join("sub/b.txt"), b"world").unwrap();
+        let archive = root.join("src.tar.gz");
+        compress_dirs(&[&src], &archive, &ArchiveLimits::default()).unwrap();
+        let bytes = fs::read(&archive).unwrap();
+        let target = root.join("target");
+        fs::create_dir_all(&target).unwrap();
+        let report = extract_tar_gz_stream(
+            std::io::Cursor::new(bytes),
+            &target,
+            &ArchiveLimits::default(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(report.file_count, 2);
+        assert_eq!(fs::read(target.join("src/a.txt")).unwrap(), b"hello");
+        assert_eq!(fs::read(target.join("src/sub/b.txt")).unwrap(), b"world");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn extract_stream_can_strip_top_level() {
+        let root = tmp("stream-strip");
+        let src = root.join("src");
+        fs::create_dir_all(src.join("sub")).unwrap();
+        fs::write(src.join("a.txt"), b"hello").unwrap();
+        fs::write(src.join("sub/b.txt"), b"world").unwrap();
+        let archive = root.join("src.tar.gz");
+        compress_dirs(&[&src], &archive, &ArchiveLimits::default()).unwrap();
+        let bytes = fs::read(&archive).unwrap();
+        let target = root.join("target");
+        fs::create_dir_all(&target).unwrap();
+        extract_tar_gz_stream(
+            std::io::Cursor::new(bytes),
+            &target,
+            &ArchiveLimits::default(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(fs::read(target.join("a.txt")).unwrap(), b"hello");
+        assert_eq!(fs::read(target.join("sub/b.txt")).unwrap(), b"world");
+        assert!(!target.join("src").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn extract_stream_rejects_traversal() {
+        use flate2::write::GzEncoder;
+        use flate2::Compression;
+
+        let root = tmp("stream-traversal");
+        let encoder = GzEncoder::new(Vec::new(), Compression::default());
+        let mut builder = tar::Builder::new(encoder);
+        let mut header = tar::Header::new_gnu();
+        header.as_old_mut().name[..12].copy_from_slice(b"../evil.txt\0");
+        header.set_size(4);
+        header.set_mode(0o644);
+        header.set_entry_type(tar::EntryType::Regular);
+        header.set_cksum();
+        builder.append(&header, b"evil".as_slice()).unwrap();
+        let bytes = builder.into_inner().unwrap().finish().unwrap();
+
+        let target = root.join("target");
+        fs::create_dir_all(&target).unwrap();
+        let error = extract_tar_gz_stream(
+            std::io::Cursor::new(bytes),
+            &target,
+            &ArchiveLimits::default(),
+            false,
+        );
+        assert!(error.is_err());
+        assert!(!root.join("evil.txt").exists());
         let _ = fs::remove_dir_all(&root);
     }
 

@@ -1261,6 +1261,11 @@
   height: 100%;
 }
 
+.lgfiles-view.is-drag-out-active,
+.lgfiles-view.is-drag-out-active * {
+  user-select: none;
+}
+
 .lgfiles-batch {
   position: absolute;
   right: 14px;
@@ -1373,4 +1378,21 @@
   font-size: 14px;
   font-weight: 600;
   pointer-events: none;
+}
+
+.lgfiles-dropzone.is-transferring {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lgfiles-dropzone__cancel {
+  padding: 4px 12px;
+  border: 1px solid var(--lg-primary);
+  border-radius: 6px;
+  background: var(--lg-surface);
+  color: var(--lg-primary);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
 }

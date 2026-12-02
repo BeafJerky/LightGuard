@@ -237,7 +237,7 @@ pub async fn execute_upload_dir(
         crate::ssh::sftp::path::shell_quote(&tmp),
         if policy == "skip" { "--keep-old-files" } else { "" }
     );
-    let exec = crate::ssh::sampler::exec_script(
+    let exec = crate::ssh::sampler::exec_command(
         &handle,
         &extract,
         std::time::Duration::from_secs(120),
@@ -302,7 +302,7 @@ pub async fn rollback_upload_dir(
             "rm -rf -- {}",
             crate::ssh::sftp::path::shell_quote(&target)
         );
-        crate::ssh::sampler::exec_script(
+        crate::ssh::sampler::exec_command(
             &handle,
             &script,
             std::time::Duration::from_secs(60),

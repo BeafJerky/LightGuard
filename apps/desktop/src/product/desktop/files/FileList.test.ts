@@ -125,6 +125,35 @@ describe('FileList', () => {
     expect(wrapper.emitted('refresh')).toHaveLength(1);
   });
 
+  it('prevents native text selection when a drag-out gesture starts', async () => {
+    const wrapper = mount(FileList, { props: props() });
+    const row = wrapper.find('[data-path="/tmp/a.txt"]');
+    const pointerDown = new MouseEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+    });
+    row.element.dispatchEvent(pointerDown);
+    expect(pointerDown.defaultPrevented).toBe(true);
+
+    const pointerMove = new MouseEvent('pointermove', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 20,
+      clientY: 10,
+    });
+    row.element.dispatchEvent(pointerMove);
+    await nextTick();
+
+    expect(pointerMove.defaultPrevented).toBe(true);
+    expect(wrapper.emitted('drag-out')?.[0]).toEqual([
+      [expect.objectContaining({ name: 'a.txt' })],
+    ]);
+    wrapper.unmount();
+  });
+
   it('renders a compact list without the details header', async () => {
     const wrapper = mount(FileList, {
       props: props({ mode: 'list', entries: [entry('a.txt'), entry('b.txt')] }),

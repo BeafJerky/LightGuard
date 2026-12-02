@@ -32,6 +32,11 @@ const canConfirm = computed(
   () => Boolean(props.preview) && !props.busy && !props.expired && (!props.irreversible || props.ack),
 );
 const mayHaveRun = computed(() => props.failure?.kind === 'lost-audit');
+const failureTitle = computed(() => {
+  if (mayHaveRun.value) return '可能已完成，无法回退';
+  if (props.failure?.kind === 'execute') return '操作失败';
+  return props.preview ? '操作失败' : '预览失败';
+});
 </script>
 
 <template>
@@ -78,7 +83,7 @@ const mayHaveRun = computed(() => props.failure?.kind === 'lost-audit');
         {{ ackLabel ?? '我了解此操作不可恢复' }}
       </label>
       <div v-if="failure" class="write-confirm__failure" role="alert">
-        <strong>{{ mayHaveRun ? '可能已完成，无法回退' : preview ? '操作失败' : '预览失败' }}</strong>
+        <strong>{{ failureTitle }}</strong>
         <p>{{ failure.message }}</p>
         <p v-if="failure.hint">{{ failure.hint }}</p>
         <button v-if="failure.kind === 'permit'" type="button" @click="emit('needPermit')">去解锁</button>

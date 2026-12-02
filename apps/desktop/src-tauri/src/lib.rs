@@ -274,7 +274,7 @@ async fn drag_out_files(
         let hwnd = hwnd.0 as isize;
         let (tx, rx) = tokio::sync::oneshot::channel();
         app.run_on_main_thread(move || {
-            let result = drag_out::drag_out_files(hwnd, &paths);
+            let result = drag_out::windows::drag_out_files(hwnd, &paths);
             let _ = tx.send(result);
         })
         .map_err(|e| ssh::error::SshError::transfer_failed(e.to_string()))?;
@@ -333,6 +333,13 @@ pub fn run() {
 
             std::fs::create_dir_all(&config_dir)?;
             ssh::sftp::drag::cleanup_stale_drag_dirs();
+            #[cfg(windows)]
+            {
+                drag_out::handoff::cleanup_stale_placeholder_roots();
+                let handoff = drag_out::HandoffRegistry::new();
+                app.manage(handoff.clone());
+                drag_out::pipe_server::spawn(handoff);
+            }
 
             // 两个服务与命令层共用同一个实例：`Arc` 既交给 `manage`，也交给
             // `AppState` 保存，生命周期钩子与命令因此看到同一份状态。
@@ -414,6 +421,9 @@ pub fn run() {
             prepare_drag_out,
             drag_out_files,
             cleanup_drag_dir,
+            drag_out::drag_out_capabilities,
+            drag_out::start_drag_out,
+            drag_out::cleanup_drag_handoff,
             ssh::sftp::commands::sftp_search,
             ssh::sftp::commands::sftp_transfer_cancel,
             db::commands::db_load,

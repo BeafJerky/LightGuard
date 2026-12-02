@@ -319,6 +319,33 @@ export interface PrepareDragOutInput {
   onEvent: (event: TransferProgress) => void;
 }
 
+export type DragOutStatus = 'saved' | 'canceled' | 'unsupported' | 'partial';
+
+export interface DragOutFailure {
+  name: string;
+  message: string;
+}
+
+export interface DragOutResult {
+  status: DragOutStatus;
+  destination?: string;
+  bytes: number;
+  saved: number;
+  failed: DragOutFailure[];
+}
+
+export interface DragOutCapabilities {
+  shellHook: 'ready' | 'missing' | 'stale';
+  protocol: number;
+}
+
+export interface StartDragOutInput {
+  serverId: string;
+  entries: DragOutEntry[];
+  transferId: string;
+  onEvent: (event: TransferProgress) => void;
+}
+
 export interface WriteProgress {
   fileIndex: number;
   fileName: string;
@@ -537,6 +564,9 @@ export interface SshBackend {
   prepareDragOut(input: PrepareDragOutInput): Promise<DragOutReady>;
   dragOutFiles(transferId: string, paths: string[]): Promise<string>;
   cleanupDragDir(transferId: string): Promise<void>;
+  dragOutCapabilities(): Promise<DragOutCapabilities>;
+  startDragOut(input: StartDragOutInput): Promise<DragOutResult>;
+  cleanupDragHandoff(requestId: string): Promise<void>;
   auditList(limit: number, offset: number): Promise<AuditEntry[]>;
   alertsList(filter: AlertFilterName, limit: number, offset: number): Promise<AlertsListResult>;
   alertsIgnore(alertId: number, reason: string, untilMs: number): Promise<void>;

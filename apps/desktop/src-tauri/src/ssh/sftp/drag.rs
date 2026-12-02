@@ -57,11 +57,17 @@ pub fn classify_drag_paths(paths: &[String]) -> Result<Vec<DragUploadItem>, SshE
         return Err(SshError::invalid_input(format!("一次最多拖入 {MAX_TOP} 项")));
     }
     let limits = archive::ArchiveLimits::default();
+    let temp_root = drag_root();
+    let handoff_root = crate::drag_out::handoff::placeholder_root();
     let mut items = Vec::new();
     let mut total = 0u64;
     let mut files = 0usize;
     for p in paths {
         let path = Path::new(p);
+        // OLE 拖出可能被当前 Webview 当成拖入；临时项即使已清理也不能进入上传流程。
+        if path.starts_with(&temp_root) || path.starts_with(&handoff_root) {
+            continue;
+        }
         let meta = std::fs::metadata(path)
             .map_err(|_| SshError::invalid_input(format!("路径不可读：{p}")))?;
         let name = path
@@ -238,6 +244,59 @@ mod tests {
     fn classify_rejects_over_top_limit() {
         let paths: Vec<String> = (0..51).map(|i| format!("C:\\x\\{i}.txt")).collect();
         assert!(classify_drag_paths(&paths).is_err());
+    }
+
+    #[test]
+    fn classify_ignores_drag_out_temp_paths() {
+        let source = tmp("self-drop-source");
+        let source_file = source.join("a.txt");
+        std::fs::write(&source_file, b"abc").unwrap();
+        let id = format!("test-self-drop-{}", std::process::id());
+        let internal = drag_root().join(&id);
+        std::fs::create_dir_all(&internal).unwrap();
+        std::fs::write(internal.join("info.log"), b"log").unwrap();
+
+        let items = classify_drag_paths(&[
+            internal.join("info.log").to_string_lossy().to_string(),
+            source_file.to_string_lossy().to_string(),
+        ])
+        .unwrap();
+
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].path, source_file.to_string_lossy());
+        cleanup_drag_dir(&id);
+        let _ = std::fs::remove_dir_all(&source);
+    }
+
+    #[test]
+    fn classify_ignores_handoff_placeholder_paths() {
+        let source = tmp("handoff-source");
+        let source_file = source.join("a.txt");
+        std::fs::write(&source_file, b"abc").unwrap();
+        let token = "0123456789abcdef0123456789abcdef";
+        let internal = crate::drag_out::handoff::placeholder_root().join(token);
+        std::fs::create_dir_all(&internal).unwrap();
+        std::fs::write(internal.join(".lightguard-drag"), b"marker").unwrap();
+
+        let items = classify_drag_paths(&[
+            internal.to_string_lossy().to_string(),
+            source_file.to_string_lossy().to_string(),
+        ])
+        .unwrap();
+
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].path, source_file.to_string_lossy());
+        let _ = std::fs::remove_dir_all(&internal);
+        let _ = std::fs::remove_dir_all(&source);
+    }
+
+    #[test]
+    fn classify_ignores_already_cleaned_drag_out_paths() {
+        let missing = drag_root()
+            .join(format!("test-cleaned-self-drop-{}", std::process::id()))
+            .join("info.log");
+        let items = classify_drag_paths(&[missing.to_string_lossy().to_string()]).unwrap();
+        assert!(items.is_empty());
     }
 
     #[test]

@@ -384,8 +384,11 @@ async function onDirUploaded(count: number) {
   if (queued?.length) await openUploadPaths(queued);
 }
 
+// 拖出下载：CopyHook 目标确认后直接传输；旧临时副本只在能力缺失时回退。
+const dragOut = useDragOut(props.server.id);
+
 const dragUpload = useDragUpload({
-  active: computed(() => props.active),
+  active: computed(() => props.active && !dragOut.busy.value),
   dir: computed(() => files.currentPath.value),
   serverId: props.server.id,
   onFiles: (paths) => {
@@ -398,8 +401,6 @@ const dragUpload = useDragUpload({
   },
 });
 
-// 拖出下载：指针触发 → 准备临时文件 → OLE 拖出。
-const dragOut = useDragOut(props.server.id);
 function onDragOut(entries: FileEntry[]) {
   const payload: DragOutEntry[] = entries.map((entry) => ({
     path: entry.path,
@@ -517,7 +518,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootRef" class="lgfiles-view" :class="{ 'is-active': active }">
+  <div ref="rootRef" class="lgfiles-view" :class="{ 'is-active': active, 'is-drag-out-active': dragOut.busy.value }">
     <div v-if="!files.canUse.value" class="lgfiles-blank">
       <LgIcon name="folder" :size="30" />
       <strong>{{ sessionLost ? '连接已断开' : '请先连接服务器' }}</strong>
@@ -1027,7 +1028,16 @@ onBeforeUnmount(() => {
     <div v-if="dragUpload.dragOver.value" class="lgfiles-dropzone" aria-hidden="true">
       松开以上传到当前目录
     </div>
-    <div v-if="dragOut.preparing.value" class="lgfiles-dropzone is-preparing" role="status">
+    <div
+      v-if="dragOut.phase.value === 'transferring'"
+      class="lgfiles-dropzone is-preparing is-transferring"
+      role="status"
+    >
+      <span>正在复制到资源管理器…</span>
+      <span v-if="dragOut.progress.value">{{ dragOut.progress.value.transferred }} B</span>
+      <button type="button" class="lgfiles-dropzone__cancel" @click.stop="dragOut.cancel()">取消</button>
+    </div>
+    <div v-else-if="dragOut.phase.value === 'legacy-preparing'" class="lgfiles-dropzone is-preparing" role="status">
       正在准备拖拽…
       <template v-if="dragOut.progress.value">
         {{ dragOut.progress.value.transferred }} B

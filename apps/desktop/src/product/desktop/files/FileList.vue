@@ -55,6 +55,7 @@ const dragged = ref(false);
 
 function onRowPointerDown(event: PointerEvent, entry: FileEntry) {
   if (event.button !== 0) return;
+  event.preventDefault();
   dragStart.value = { x: event.clientX, y: event.clientY, entry };
   dragged.value = false;
 }
@@ -63,6 +64,7 @@ function onRowPointerMove(event: PointerEvent) {
   const start = dragStart.value;
   if (!start || dragged.value) return;
   if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 6) return;
+  event.preventDefault();
   dragged.value = true;
   const selectedEntries = props.entries.filter((entry) => selectedSet.value.has(entry.path));
   emit('drag-out', selectedEntries.length ? selectedEntries : [start.entry]);

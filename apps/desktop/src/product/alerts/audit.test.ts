@@ -4,6 +4,7 @@ import {
   auditOpLabel,
   auditParamsSummary,
   auditResultLabel,
+  auditSourceLabel,
   canRollback,
   formatDurationMs,
   rollbackLabel,
@@ -78,6 +79,12 @@ describe('audit helpers', () => {
     expect(auditResultLabel('unknown')).toBe('结果未知');
     expect(formatDurationMs(128)).toBe('128 ms');
     expect(formatDurationMs(1_280)).toBe('1.28 s');
+  });
+
+  it('labels audit sources and keeps legacy values raw', () => {
+    expect(auditSourceLabel('direct')).toBe('界面操作');
+    expect(auditSourceLabel('system')).toBe('系统授权');
+    expect(auditSourceLabel('unlock:15m')).toBe('unlock:15m');
   });
 
   it('allows rollback only for a successful, not yet rolled back mkdir', () => {

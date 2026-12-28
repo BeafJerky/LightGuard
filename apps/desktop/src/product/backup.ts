@@ -1,5 +1,5 @@
 import { APP_VERSION, isCloseBehavior, isDesktopBarMode, isDesktopDockMode } from './data';
-import { normalizeAlertSettings, normalizePermitSettings } from './alerts/settings';
+import { normalizeAlertSettings } from './alerts/settings';
 import { normalizeUpdateSource } from './updater/source';
 import type {
   AppSettings,
@@ -152,7 +152,6 @@ function normalizeSettings(value: unknown): BackupSettings {
     desktopBarAutoHide: readBool(value, 'desktopBarAutoHide', false),
     desktopDock: isDesktopDockMode(value.desktopDock) ? value.desktopDock : 'full',
     desktopDockAutoHide: readBool(value, 'desktopDockAutoHide', false),
-    permit: normalizePermitSettings(value.permit),
     alerts: normalizeAlertSettings(value.alerts),
     updateSource: normalizeUpdateSource(value.updateSource),
   };

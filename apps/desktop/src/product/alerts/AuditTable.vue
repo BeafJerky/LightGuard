@@ -8,6 +8,7 @@ import {
   auditOpLabel,
   auditParamsSummary,
   auditResultLabel,
+  auditSourceLabel,
   canRollback,
   formatDurationMs,
   rollbackLabel,
@@ -53,8 +54,8 @@ async function onRollback(row: AuditEntry): Promise<void> {
   const ok = await confirm({
     title: docker ? '回退容器操作' : '回退新建文件夹',
     message: docker
-      ? `将对 ${target} 执行相反操作（启动与停止互换）。回退会写入新的审计记录，且需要有效许可。`
-      : `将删除 ${target}（仅空目录）。回退会写入新的审计记录，且需要有效许可。`,
+      ? `将对 ${target} 执行相反操作（启动与停止互换）。回退会写入新的审计记录。`
+      : `将删除 ${target}（仅空目录）。回退会写入新的审计记录。`,
     confirmLabel: '回退',
     tone: 'danger',
   });
@@ -94,7 +95,7 @@ async function onRollback(row: AuditEntry): Promise<void> {
       <span>参数</span>
       <span>结果</span>
       <span>耗时</span>
-      <span>许可来源</span>
+      <span>来源</span>
     </div>
 
     <template v-for="row in rows" :key="row.id">
@@ -111,7 +112,7 @@ async function onRollback(row: AuditEntry): Promise<void> {
         <span class="audit__path">{{ auditParamsSummary(row.params) }}</span>
         <span>{{ auditResultLabel(row.result) }}</span>
         <span>{{ formatDurationMs(row.durationMs) }}</span>
-        <span>{{ row.permitSource }}</span>
+        <span>{{ auditSourceLabel(row.permitSource) }}</span>
       </button>
 
       <div v-if="expanded === row.id" class="audit__detail">
@@ -119,7 +120,7 @@ async function onRollback(row: AuditEntry): Promise<void> {
           <div><dt>参数</dt><dd>{{ row.params }}</dd></div>
           <div><dt>结果</dt><dd>{{ auditResultLabel(row.result) }}</dd></div>
           <div><dt>耗时</dt><dd>{{ formatDurationMs(row.durationMs) }}</dd></div>
-          <div><dt>许可来源</dt><dd>{{ row.permitSource }}</dd></div>
+          <div><dt>来源</dt><dd>{{ auditSourceLabel(row.permitSource) }}</dd></div>
           <div v-if="row.rollbackOf !== null"><dt>回退自</dt><dd>#{{ row.rollbackOf }}</dd></div>
         </dl>
         <button

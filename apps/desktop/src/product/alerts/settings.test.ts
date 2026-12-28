@@ -4,7 +4,6 @@ import {
   DEFAULT_ALERT_SETTINGS,
   effectiveRules,
   normalizeAlertSettings,
-  normalizePermitSettings,
 } from './settings';
 
 describe('alert settings', () => {
@@ -82,13 +81,5 @@ describe('alert settings', () => {
     shared.login.enabled = false;
     expect(DEFAULT_ALERT_RULES.cpu.threshold).toBe(90);
     expect(DEFAULT_ALERT_RULES.login.enabled).toBe(true);
-  });
-});
-
-describe('permit settings', () => {
-  it('accepts only 5/15/30', () => {
-    expect(normalizePermitSettings({ defaultMinutes: 30 }).defaultMinutes).toBe(30);
-    expect(normalizePermitSettings({ defaultMinutes: 7 }).defaultMinutes).toBe(15);
-    expect(normalizePermitSettings(null).defaultMinutes).toBe(15);
   });
 });

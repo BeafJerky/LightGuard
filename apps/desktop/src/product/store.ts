@@ -2,11 +2,7 @@ import { computed, reactive } from 'vue';
 import { themeOptions } from '@lightguard/lightui';
 import type { ThemeId } from '@lightguard/lightui';
 import { resetRenderSettings } from '../render/settings';
-import {
-  DEFAULT_ALERT_SETTINGS,
-  normalizeAlertSettings,
-  normalizePermitSettings,
-} from './alerts/settings';
+import { DEFAULT_ALERT_SETTINGS, normalizeAlertSettings } from './alerts/settings';
 import {
   APP_VERSION,
   AUTH_LABELS,
@@ -79,7 +75,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   desktopDock: 'full',
   desktopDockAutoHide: false,
   autostart: false,
-  permit: { defaultMinutes: 15 },
   alerts: DEFAULT_ALERT_SETTINGS,
   updateSource: 'auto',
   logsSeenAt: 0,
@@ -127,7 +122,6 @@ function readSettings(value: unknown): AppSettings {
         ? raw.desktopDockAutoHide
         : DEFAULT_SETTINGS.desktopDockAutoHide,
     autostart: typeof raw.autostart === 'boolean' ? raw.autostart : DEFAULT_SETTINGS.autostart,
-    permit: normalizePermitSettings(raw.permit),
     alerts: normalizeAlertSettings(raw.alerts),
     updateSource: normalizeUpdateSource(raw.updateSource),
     logsSeenAt:

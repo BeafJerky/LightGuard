@@ -27,18 +27,6 @@ import {
 import { useDesktopWindows } from './useDesktopWindows';
 import { useAutoHideChrome } from './useAutoHideChrome';
 import { dockerApi } from '../docker/api';
-import PermitControl from '../guard/PermitControl.vue';
-import {
-  closePermitPanel,
-  guardState,
-  lockPermit,
-  openPermitPanel,
-  permitOf,
-  refreshPermit,
-  subscribeGuard,
-  unlockPermit,
-} from '../guard/store';
-import { permitVisual } from '../guard/view';
 import { addLog, backendAvailable, disconnectServer, retryServer, state } from '../store';
 import { navigateTo } from '../router';
 import { switchScopeTheme } from '../theme';
@@ -136,10 +124,8 @@ const barAutoHideActive = computed(
 const dockAutoHideActive = computed(
   () => dockFloating.value && state.settings.desktopDockAutoHide && hasMaximizedWindow.value,
 );
-// 开始菜单与托盘挂在 Dock 上、许可面板挂在状态条上，浮层打开期间不能把它们抽走。
-const chromeSuppressed = computed(
-  () => startOpen.value || trayOpen.value || guardState.permitPanelOpen,
-);
+// 开始菜单与托盘挂在 Dock 上，浮层打开期间不能把它们抽走。
+const chromeSuppressed = computed(() => startOpen.value || trayOpen.value);
 
 const barChrome = useAutoHideChrome({
   active: () => barAutoHideActive.value,
@@ -366,136 +352,7 @@ const connecting = computed(() => props.server.status === 'connecting');
 
 let timers: number[] = [];
 
-const permit = computed(() => permitOf(props.server.id));
-const permitNow = ref(Date.now());
-// 上锁播报要区分来源：倒计时/到期算“自动”，用户点“立即上锁”不能也说自动。
-const lockNotice = ref<'' | 'auto' | 'manual'>('');
-const permitState = computed(() => permitVisual(permit.value, permitNow.value));
-const permitControlProps = computed(() => ({
-  serverId: props.server.id,
-  status: permit.value,
-  defaultMinutes: state.settings.permit.defaultMinutes,
-  writeActive: permit.value.writeActive,
-  nowMs: permitNow.value,
-  lockNotice: lockNotice.value,
-}));
-let refreshingPermit = false;
-let stopGuard: (() => void) | null = null;
-let disposed = false;
-let lockNoticeTimer: number | null = null;
-// 手动上锁在 locked 翻转前立旗，锁成功由 watcher 读取并复位，失败则由请求方撤销。
-let manualLockPending = false;
-// 许可倒计时完全在本地走：锁定或到期后立刻停表，不再每秒唤醒后端。
-let permitTimer: number | null = null;
-
-function stopPermitTimer() {
-  if (permitTimer === null) return;
-  window.clearInterval(permitTimer);
-  permitTimer = null;
-}
-
-function startPermitTimer() {
-  if (permitTimer !== null) return;
-  permitTimer = window.setInterval(() => {
-    permitNow.value = Date.now();
-    if (permit.value.expiresAtMs > permitNow.value) return;
-    stopPermitTimer();
-    void refreshPermitOnce();
-  }, 1000);
-}
-
-function syncPermitTimer() {
-  // 用真实时钟判断到期：permitNow 靠每秒 tick 推进，延长许可后它可能还是旧值。
-  const current = Date.now();
-  if (permit.value.locked || permit.value.expiresAtMs <= current) {
-    stopPermitTimer();
-    return;
-  }
-  permitNow.value = current;
-  startPermitTimer();
-}
-
-function announceLock(kind: 'auto' | 'manual') {
-  lockNotice.value = kind;
-  if (lockNoticeTimer !== null) window.clearTimeout(lockNoticeTimer);
-  lockNoticeTimer = window.setTimeout(() => {
-    lockNotice.value = '';
-    lockNoticeTimer = null;
-  }, 4000);
-}
-
-async function refreshPermitOnce() {
-  if (refreshingPermit) return;
-  refreshingPermit = true;
-  try {
-    await refreshPermit(props.server.id);
-  } finally {
-    refreshingPermit = false;
-    // 卸载后返回的许可请求不能再拉起计时器。
-    if (disposed) return;
-    permitNow.value = Date.now();
-    syncPermitTimer();
-  }
-}
-
-async function onUnlockPermit(minutes: number) {
-  if (await unlockPermit(props.server.id, minutes)) {
-    // 到期停表后再延长时 locked 没变，只有这里和到期时间 watcher 能重新拉起计时器。
-    permitNow.value = Date.now();
-    syncPermitTimer();
-    closePermitPanel();
-    toast({
-      title: '写操作已解锁',
-      message: `${props.server.name} 允许写操作 ${minutes} 分钟`,
-      tone: 'success',
-      duration: 2400,
-    });
-  }
-}
-
-async function onLockPermit() {
-  manualLockPending = true;
-  await lockPermit(props.server.id);
-  // 失败时 locked 仍为 false：与解锁一致，保留面板让错误段落可见，也不算一次上锁播报。
-  if (!permit.value.locked) {
-    manualLockPending = false;
-    return;
-  }
-  closePermitPanel();
-}
-
-watch(
-  () => permit.value.locked,
-  (locked, previous) => {
-    if (!locked) {
-      lockNotice.value = '';
-      manualLockPending = false;
-      permitNow.value = Date.now();
-      syncPermitTimer();
-      return;
-    }
-    stopPermitTimer();
-    if (previous === false) {
-      announceLock(manualLockPending ? 'manual' : 'auto');
-      manualLockPending = false;
-    }
-  },
-);
-
-// 到期时间变化（延长、整条刷新、后端事件）都要重算计时器：
-// 零秒刷新失败后许可可能停在“未锁定但已过期”，此时延长不改变 locked，
-// 只挂在 locked 上的 watcher 不会触发，倒计时/任务栏/危险色就会一直冻在 00:00。
-watch(
-  () => permit.value.expiresAtMs,
-  () => {
-    if (disposed) return;
-    syncPermitTimer();
-  },
-);
-
 onMounted(() => {
-  void refreshPermitOnce();
-  stopGuard = subscribeGuard();
   document.addEventListener('keydown', onGlobalKey, true);
   document.addEventListener('click', closeMenusOnOutside);
   timers.push(window.setInterval(() => (now.value = new Date()), 20000));
@@ -520,12 +377,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  disposed = true;
-  stopGuard?.();
-  stopGuard = null;
-  stopPermitTimer();
-  if (lockNoticeTimer !== null) window.clearTimeout(lockNoticeTimer);
-  lockNoticeTimer = null;
   document.removeEventListener('keydown', onGlobalKey, true);
   document.removeEventListener('click', closeMenusOnOutside);
   for (const timer of timers) {
@@ -654,7 +505,6 @@ async function onRetry() {
       'is-dock-bleed': dockAutoHideActive,
       'is-bar-hidden': barHidden,
       'is-dock-hidden': dockHidden,
-      'is-permit-unlocked': !permit.locked,
       'has-menubar': currentChrome.menuBar,
       'is-macos-dock': currentChrome.dock === 'macos',
     }"
@@ -704,12 +554,6 @@ async function onRetry() {
           <LgIcon name="wifi" :size="11" />
           {{ server.latency }} ms
         </span>
-        <PermitControl
-          class="desk-menubar__permit"
-          v-bind="permitControlProps"
-          @unlock="onUnlockPermit"
-          @lock="onLockPermit"
-        />
         <span class="desk-menubar__clock" :title="clockDate">{{ clockTime }}</span>
       </div>
     </nav>
@@ -742,12 +586,6 @@ async function onRetry() {
           {{ server.uptime }}
         </span>
       </div>
-      <PermitControl
-        class="conn-bar__permit"
-        v-bind="permitControlProps"
-        @unlock="onUnlockPermit"
-        @lock="onLockPermit"
-      />
       <button
         v-if="isFullscreen"
         type="button"
@@ -949,22 +787,6 @@ async function onRetry() {
         <button type="button" class="desk-taskbar__icon" aria-label="显示桌面" title="显示桌面" @click="onShowDesktop">
           <LgIcon name="monitor" :size="16" />
         </button>
-        <!--
-          许可入口必须排在窄屏要隐藏的显示器图标之后：窄屏规则靠 :first-child 选中
-          那个图标，插到最前面会让它被顶到第二位而不是消失。
-        -->
-        <button
-          v-if="!permit.locked"
-          type="button"
-          class="desk-taskbar__icon desk-taskbar__permit-btn"
-          :class="{ 'is-danger': permitState.state === 'expiring' }"
-          :aria-label="`写操作已解锁，剩余 ${permitState.remaining}`"
-          :title="`写操作已解锁 · ${permitState.remaining}`"
-          @click="openPermitPanel"
-        >
-          <LgIcon name="unlock" :size="15" />
-          <span class="desk-taskbar__permit">{{ permitState.remaining }}</span>
-        </button>
         <button
           type="button"
           class="desk-taskbar__icon"
@@ -1082,7 +904,7 @@ async function onRetry() {
   backdrop-filter: blur(var(--lg-panel-blur));
   color: var(--lg-text-secondary);
   font-size: var(--lg-fs-label);
-  /* 状态条保持单行；内部浮层（如许可面板）必须自行重置 white-space: normal。 */
+  /* 状态条保持单行，内部浮层需自行重置 white-space: normal。 */
   white-space: nowrap;
   transition:
     transform 180ms var(--lg-ease),
@@ -1884,7 +1706,7 @@ async function onRetry() {
   opacity: 0.55;
 }
 
-.desk-taskbar__icon:not(.desk-taskbar__permit-btn) {
+.desk-taskbar__icon {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
@@ -1898,7 +1720,7 @@ async function onRetry() {
   cursor: pointer;
 }
 
-.desk-taskbar__icon:not(.desk-taskbar__permit-btn):hover {
+.desk-taskbar__icon:hover {
   background: var(--lg-surface-2);
   color: var(--lg-text);
 }
@@ -1962,12 +1784,12 @@ async function onRetry() {
   gap: 9px;
 }
 
-.serverdesk.is-dock-floating .desk-taskbar__icon:not(.desk-taskbar__permit-btn) {
+.serverdesk.is-dock-floating .desk-taskbar__icon {
   width: 36px;
   height: 36px;
 }
 
-.serverdesk.is-dock-floating .desk-taskbar__icon:not(.desk-taskbar__permit-btn) svg {
+.serverdesk.is-dock-floating .desk-taskbar__icon svg {
   width: 18px;
   height: 18px;
 }
@@ -2155,47 +1977,6 @@ async function onRetry() {
   }
 }
 
-.conn-bar__permit {
-  padding-left: 7px;
-  border-left: var(--lg-border-width) solid var(--lg-border);
-}
-
-.serverdesk.is-permit-unlocked::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 400;
-  border: 2px solid var(--lg-warning);
-  pointer-events: none;
-}
-
-.desk-taskbar__permit-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 32px;
-  padding: 0 8px;
-  border: var(--lg-border-width) solid transparent;
-  border-radius: var(--lg-radius-sm);
-  background: transparent;
-  color: var(--lg-text-secondary);
-  cursor: pointer;
-}
-
-.desk-taskbar__permit-btn:hover {
-  border-color: var(--lg-border);
-}
-
-.desk-taskbar__permit {
-  color: var(--lg-warning);
-  font-size: var(--lg-fs-label);
-  font-variant-numeric: tabular-nums;
-}
-
-.desk-taskbar__permit-btn.is-danger .desk-taskbar__permit {
-  color: var(--lg-danger);
-}
-
 @media (max-width: 900px) {
   .conn-bar__addr {
     display: none;
@@ -2268,8 +2049,7 @@ async function onRetry() {
     height: 32px;
   }
 
-  /* 窄屏隐藏任务栏首个显示器图标（“显示桌面”）；退出全屏入口已移到顶部状态条。
-     许可入口必须排在该图标之后，否则会被 :first-child 规则顶掉。 */
+  /* 窄屏隐藏任务栏首个显示器图标（“显示桌面”）；退出全屏入口已移到顶部状态条。 */
   .desk-taskbar__right .desk-taskbar__icon:first-child {
     display: none;
   }
@@ -2309,12 +2089,6 @@ async function onRetry() {
   .desk-tray {
     right: 6px;
     width: min(250px, calc(100vw - 12px));
-  }
-
-  /* 两个入口都要让位：子组件的 display 规则与父级同权重，所以这里加一层类名。 */
-  .conn-bar .conn-bar__permit,
-  .desk-taskbar__right .desk-taskbar__permit-btn {
-    display: none;
   }
 
   /* 全量密度：窄屏同步放宽，但整体仍低于宽屏一档。 */
@@ -2405,12 +2179,6 @@ async function onRetry() {
 .desk-menubar__clock {
   color: var(--lg-text);
   font-variant-numeric: tabular-nums;
-}
-
-.desk-menubar__permit :deep(.permit-control__trigger) {
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 5px;
 }
 
 .desk-menubar__brand {

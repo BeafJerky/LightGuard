@@ -15,7 +15,6 @@ use crate::docker::dto::{DockerSystemInput, DockerWriteResult, RegistryConfig, S
 use crate::docker::exec::{self, ExecOptions, ExecOutput};
 use crate::docker::state::DockerState;
 use crate::docker::validate::{redact_url, sanitize_output};
-use crate::docker::write::PreviewView;
 use crate::guard::write::{audit_lost_after_success, audit_write_failed, outcome_for, record};
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
@@ -448,12 +447,12 @@ pub fn parse_registry(text: Option<&str>, proxy_supported: bool) -> RegistryConf
     }
 }
 
-pub async fn preview(
+pub async fn prepare_payload(
     handle: &Handle<ClientHandler>,
     server_id: &str,
     input: &DockerSystemInput,
     password: Option<&[u8]>,
-) -> Result<(SystemPayload, PreviewView), SshError> {
+) -> Result<SystemPayload, SshError> {
     match input.kind.as_str() {
         "service.start" | "service.stop" => {
             let capabilities = capability::detect(handle, false).await?;
@@ -469,33 +468,14 @@ pub async fn preview(
                     "Docker 服务未运行"
                 }));
             }
-            let payload = SystemPayload {
+            Ok(SystemPayload {
                 server_id: server_id.to_string(),
                 kind: input.kind.clone(),
                 audit_op: audit_op(&input.kind),
                 display: "Docker 服务".to_string(),
                 changed: Vec::new(),
                 request: serde_json::json!({ "active": active }),
-            };
-            let view = PreviewView {
-                operation: verb_for(&input.kind).to_string(),
-                target: "Docker 服务".to_string(),
-                impact: if start {
-                    "将启动 Docker 守护进程，容器按重启策略恢复运行。".to_string()
-                } else {
-                    "将停止 Docker 守护进程，所有容器随即停止；服务恢复后按重启策略启动。"
-                        .to_string()
-                },
-                rollback:
-                    "不可回退：系统级操作不在审计回退范围，如需恢复请再次预览并执行相反操作。"
-                        .to_string(),
-                irreversible: false,
-                details: vec![
-                    format!("当前状态：{}", if active { "运行中" } else { "已停止" }),
-                    "需要服务器账号的 sudo 权限。".to_string(),
-                ],
-            };
-            Ok((payload, view))
+            })
         }
         "daemon.update" => {
             let daemon_payload: DaemonPayload = serde_json::from_value(input.payload.clone())
@@ -513,28 +493,14 @@ pub async fn preview(
                     ));
                 }
             }
-            let mut details = daemon::preview_lines(&merged);
-            if current.is_none() {
-                details.insert(0, "未找到 daemon.json，将新建。".to_string());
-            }
-            let payload = SystemPayload {
+            Ok(SystemPayload {
                 server_id: server_id.to_string(),
                 kind: input.kind.clone(),
                 audit_op: audit_op(&input.kind),
                 display: DAEMON_PATH.to_string(),
                 changed: merged.changed.clone(),
                 request: input.payload.clone(),
-            };
-            let view = PreviewView {
-                operation: verb_for(&input.kind).to_string(),
-                target: DAEMON_PATH.to_string(),
-                impact: "将原子替换 daemon.json 并重启 Docker 服务；启动失败会自动恢复原配置。"
-                    .to_string(),
-                rollback: "不可回退：变更前自动备份，启动失败自动恢复。".to_string(),
-                irreversible: true,
-                details,
-            };
-            Ok((payload, view))
+            })
         }
         _ => Err(SshError::invalid_input("不支持的系统操作")),
     }

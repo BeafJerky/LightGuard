@@ -6,21 +6,19 @@ use std::time::{Duration, Instant};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
-use crate::alerts::now_ms;
 use crate::db::{DbError, DbState};
 use crate::docker::dto::{
     DockerCapabilities, DockerContainer, DockerContainerDetail, DockerImage, DockerOverview,
-    DockerPreview, DockerProgress, DockerStatsSample, DockerSystemInput, DockerTerminalHandle,
+    DockerProgress, DockerStatsSample, DockerSystemInput, DockerTerminalHandle,
     DockerTerminalInput, DockerWriteInput, DockerWriteResult, ImageUpdateStatus, RegistryConfig,
     RegistrySearchItem, RegistryTags, SudoStatus,
 };
 use crate::docker::exec::{self, ExecOptions};
 use crate::docker::{export, image_ops, read};
 use crate::docker::state::DockerState;
-use crate::docker::system::{self, SystemPayload};
+use crate::docker::system;
 use crate::docker::validate;
-use crate::docker::write::{self, WritePayload};
-use crate::guard::preview;
+use crate::docker::write;
 use crate::guard::GuardService;
 use crate::ssh::commands::{validate_server_id, validate_terminal_size};
 use crate::ssh::dto::TerminalEvent;
@@ -180,62 +178,25 @@ fn database(state: &State<'_, DbState>) -> Result<Arc<crate::db::Database>, SshE
     })
 }
 
-/// 预览是写操作的第一道闸：没有许可连远端状态都不读，读到的状态再冻结成载荷存进
-/// 一次性预览里，执行时只认这份载荷。
-#[tauri::command]
-pub async fn docker_write_preview(
-    state: State<'_, Arc<AppState>>,
-    guard: State<'_, Arc<GuardService>>,
-    server_id: String,
-    input: DockerWriteInput,
-) -> Result<DockerPreview, SshError> {
-    validate_server_id(&server_id)?;
-    guard.require_permit(&server_id)?;
-    let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    let (payload, view) = write::preview(&handle, &server_id, &input, elevated).await?;
-    let payload =
-        serde_json::to_value(&payload).map_err(|error| SshError::internal(error.to_string()))?;
-    let preview_id = guard.store_preview(&server_id, &write::audit_op(&input.kind), payload);
-    Ok(write::build_preview(
-        preview_id,
-        &input.kind,
-        view,
-        now_ms() + write::preview_ttl_ms(),
-    ))
-}
-
-/// 执行顺序：取预览（一次性）→ 载荷与预览同源校验 → 许可 → 写锁 → 执行 → 审计。
+/// 执行顺序：参数校验与状态校验 → 写锁 → 执行 → 审计。
 #[tauri::command]
 pub async fn docker_write_execute(
     state: State<'_, Arc<AppState>>,
     guard: State<'_, Arc<GuardService>>,
     db_state: State<'_, DbState>,
-    preview_id: String,
+    server_id: String,
+    input: DockerWriteInput,
     on_event: tauri::ipc::Channel<DockerProgress>,
 ) -> Result<DockerWriteResult, SshError> {
-    let entry = guard.take_preview(&preview_id)?;
-    let payload: WritePayload = serde_json::from_value(entry.payload)
-        .map_err(|error| SshError::preview_failed(error.to_string()))?;
-    // 预览缓存不按服务器分区：服务器与操作必须同时与预览记录一致，
-    // 否则一个预览就能被换到另一台服务器上执行。
-    if entry.server_id != payload.server_id || entry.op != payload.audit_op {
-        return Err(SshError::preview_failed("预览与执行目标不一致"));
-    }
-    if !matches!(payload.kind.as_str(), "image.import" | "image.build")
-        && write::action_script(&payload).is_empty()
-    {
-        return Err(SshError::preview_failed("预览操作不受支持"));
-    }
-    let minutes = guard.require_permit(&payload.server_id)?;
-    let permit_source = format!("unlock:{minutes}m");
+    validate_server_id(&server_id)?;
     let db = database(&db_state)?;
-    // 先取写锁再登记取消标志：拿不到锁时不会留下没人读取的标志，
-    // 也不会覆盖正在运行的拉取的标志。
-    let _write = guard.begin_write(&payload.server_id)?;
+    let handle = handle_for(state.inner(), &server_id).await?;
+    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
+    let _write = guard.begin_write(&server_id)?;
+    let payload = write::prepare(&handle, &server_id, &input, elevated).await?;
     let pulling = payload.kind == "image.pull";
     let cancel = if pulling {
-        Some(state.docker.begin_pull(&payload.server_id))
+        Some(state.docker.begin_pull(&server_id))
     } else {
         None
     };
@@ -248,14 +209,14 @@ pub async fn docker_write_execute(
         state.inner(),
         &db,
         &payload,
-        &permit_source,
+        crate::guard::write::SOURCE_DIRECT,
         None,
         &mut emit,
         cancel,
     )
     .await;
     if pulling {
-        state.docker.finish_pull(&payload.server_id);
+        state.docker.finish_pull(&server_id);
     }
     result
 }
@@ -348,13 +309,15 @@ pub async fn docker_registry_config(
 }
 
 #[tauri::command]
-pub async fn docker_system_preview(
+pub async fn docker_system_execute(
     state: State<'_, Arc<AppState>>,
     guard: State<'_, Arc<GuardService>>,
+    db_state: State<'_, DbState>,
     server_id: String,
     input: DockerSystemInput,
     password: Option<String>,
-) -> Result<DockerPreview, SshError> {
+    on_event: tauri::ipc::Channel<DockerProgress>,
+) -> Result<DockerWriteResult, SshError> {
     validate_server_id(&server_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
     let mut secret = auth_for(&handle, state.inner(), &server_id, password).await?;
@@ -364,56 +327,10 @@ pub async fn docker_system_preview(
             return Err(error);
         }
     }
-    let (payload, view) = system::preview(&handle, &server_id, &input, secret.as_deref()).await?;
-    let value =
-        serde_json::to_value(&payload).map_err(|error| SshError::internal(error.to_string()))?;
-    let preview_id = guard.store_preview_with_ttl(
-        &server_id,
-        &system::audit_op(&input.kind),
-        value,
-        preview::SYSTEM_PREVIEW_TTL,
-    );
-    if let Some(bytes) = secret.take() {
-        state.docker.cache_password(&server_id, bytes);
-    }
-    Ok(write::build_preview(
-        preview_id,
-        &input.kind,
-        view,
-        now_ms() + preview::SYSTEM_PREVIEW_TTL.as_millis() as i64,
-    ))
-}
-
-#[tauri::command]
-pub async fn docker_system_execute(
-    state: State<'_, Arc<AppState>>,
-    guard: State<'_, Arc<GuardService>>,
-    db_state: State<'_, DbState>,
-    preview_id: String,
-    password: Option<String>,
-    on_event: tauri::ipc::Channel<DockerProgress>,
-) -> Result<DockerWriteResult, SshError> {
-    let entry = guard.peek_preview(&preview_id)?;
-    let payload: SystemPayload = serde_json::from_value(entry.payload.clone())
-        .map_err(|error| SshError::preview_failed(error.to_string()))?;
-    if entry.server_id != payload.server_id || entry.op != payload.audit_op {
-        return Err(SshError::preview_failed("预览与执行目标不一致"));
-    }
-    let handle = handle_for(state.inner(), &payload.server_id).await?;
-    let mut secret = auth_for(&handle, state.inner(), &payload.server_id, password).await?;
-    if let Some(bytes) = secret.as_deref() {
-        if let Err(error) = system::verify_sudo(&handle, Some(bytes)).await {
-            state.docker.clear_password(&payload.server_id);
-            return Err(error);
-        }
-    }
     let passwordless = secret.as_deref().is_none();
-    let entry = guard.take_preview(&preview_id)?;
-    if entry.server_id != payload.server_id || entry.op != payload.audit_op {
-        return Err(SshError::preview_failed("预览与执行目标不一致"));
-    }
+    let payload = system::prepare_payload(&handle, &server_id, &input, secret.as_deref()).await?;
     let db = database(&db_state)?;
-    let _write = guard.begin_write(&payload.server_id)?;
+    let _write = guard.begin_write(&server_id)?;
     let mut emit = |line: &str| {
         let _ = on_event.send(DockerProgress {
             line: line.to_string(),
@@ -424,23 +341,21 @@ pub async fn docker_system_execute(
         &db,
         &payload,
         secret.as_deref(),
-        "system",
+        crate::guard::write::SOURCE_SYSTEM,
         &mut emit,
     )
     .await;
     match result {
         Ok(result) => {
             if let Some(bytes) = secret.take() {
-                state.docker.cache_password(&payload.server_id, bytes);
+                state.docker.cache_password(&server_id, bytes);
             }
-            state
-                .docker
-                .set_passwordless(&payload.server_id, passwordless);
+            state.docker.set_passwordless(&server_id, passwordless);
             Ok(result)
         }
         Err(error) => {
             if matches!(error.code, "SUDO_FAILED" | "SUDO_REQUIRED") {
-                state.docker.clear_password(&payload.server_id);
+                state.docker.clear_password(&server_id);
             }
             Err(error)
         }
@@ -866,8 +781,7 @@ fn record_registry(
     )
 }
 
-/// 登录不进入预览：预览载荷会落进护栏缓存，密码不应出现在那里。
-/// 仍要求显式解锁、写锁与审计，密码只经 stdin 交给 `docker login`。
+/// 登录直接执行：仍要求写锁与审计，密码只经 stdin 交给 `docker login`。
 #[tauri::command]
 pub async fn docker_registry_login(
     state: State<'_, Arc<AppState>>,
@@ -881,8 +795,7 @@ pub async fn docker_registry_login(
 ) -> Result<DockerWriteResult, SshError> {
     validate_server_id(&server_id)?;
     let (registry, username) = registry_credentials(&registry, &username, &password)?;
-    let minutes = guard.require_permit(&server_id)?;
-    let permit_source = format!("unlock:{minutes}m");
+    let permit_source = crate::guard::write::SOURCE_DIRECT;
     let db = database(&db_state)?;
     let _write = guard.begin_write(&server_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
@@ -969,8 +882,7 @@ pub async fn docker_registry_logout(
 ) -> Result<DockerWriteResult, SshError> {
     validate_server_id(&server_id)?;
     let registry = validate::registry_host(&registry)?;
-    let minutes = guard.require_permit(&server_id)?;
-    let permit_source = format!("unlock:{minutes}m");
+    let permit_source = crate::guard::write::SOURCE_DIRECT;
     let db = database(&db_state)?;
     let _write = guard.begin_write(&server_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;

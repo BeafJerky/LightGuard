@@ -69,6 +69,10 @@ pub fn join_target(dir: &str, name: &str) -> Result<String, SshError> {
 pub const MKDIR_OP: &str = "fs.mkdir";
 pub const MKDIR_ROLLBACK_OP: &str = "fs.mkdir.rollback";
 
+/// 审计 `permit_source` 列的值：界面直接触发 / 系统授权触发。
+pub const SOURCE_DIRECT: &str = "direct";
+pub const SOURCE_SYSTEM: &str = "system";
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WritePreview {
@@ -1354,6 +1358,12 @@ pub(crate) async fn rollback_upload(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audit_source_labels_are_stable() {
+        assert_eq!(super::SOURCE_DIRECT, "direct");
+        assert_eq!(super::SOURCE_SYSTEM, "system");
+    }
 
     #[test]
     fn upload_dir_preview_overwrite_conflict_irreversible() {

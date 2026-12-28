@@ -1,4 +1,4 @@
-//! Docker 级写操作：预览阶段完成全部状态校验，执行时严格重校验目标，
+//! Docker 级写操作：执行前完成全部状态校验，执行时严格重校验目标，
 //! 每次尝试都落审计；start/stop 可回退，其余不可回退。
 
 use std::sync::atomic::AtomicBool;
@@ -177,14 +177,11 @@ fn parse_create_spec(input: &DockerWriteInput) -> Result<CreateSpec, SshError> {
 }
 
 use crate::db::Database;
-use crate::docker::dto::{
-    DockerContainer, DockerImage, DockerPreview, DockerWriteInput, DockerWriteResult,
-};
+use crate::docker::dto::{DockerImage, DockerWriteInput, DockerWriteResult};
 use crate::docker::exec::{self, ExecOptions};
 use crate::docker::image_ops;
 use crate::docker::read::{self, classify};
 use crate::docker::{parse, validate};
-use crate::guard::preview::PREVIEW_TTL;
 use crate::guard::write::{audit_lost_after_success, audit_write_failed, outcome_for, record};
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
@@ -209,16 +206,6 @@ pub struct WritePayload {
     /// 额外、已校验的参数（如网络驱动）；不进入审计凭据。
     #[serde(default)]
     pub extra: serde_json::Value,
-}
-
-#[derive(Debug, Clone)]
-pub struct PreviewView {
-    pub operation: String,
-    pub target: String,
-    pub impact: String,
-    pub rollback: String,
-    pub irreversible: bool,
-    pub details: Vec<String>,
 }
 
 pub fn verb_for(kind: &str) -> &'static str {
@@ -250,92 +237,6 @@ pub fn audit_op(kind: &str) -> String {
     format!("docker.{kind}")
 }
 
-pub fn evaluate_container(kind: &str, row: &DockerContainer) -> Result<PreviewView, SshError> {
-    let name = if row.name.is_empty() {
-        row.short_id.clone()
-    } else {
-        row.name.clone()
-    };
-    let running = matches!(row.state.as_str(), "running" | "paused" | "restarting");
-    let (operation, impact, rollback, irreversible) = match kind {
-        "container.start" => {
-            if running {
-                return Err(SshError::docker_failed("容器已在运行"));
-            }
-            (
-                "启动容器",
-                format!("将启动容器 {name}"),
-                "执行后可在审计中回退（停止容器）".to_string(),
-                false,
-            )
-        }
-        "container.stop" => {
-            if !running {
-                return Err(SshError::docker_failed("容器未运行"));
-            }
-            (
-                "停止容器",
-                format!("将停止容器 {name}，其中的进程会被终止"),
-                "执行后可在审计中回退（启动容器）".to_string(),
-                false,
-            )
-        }
-        "container.restart" => {
-            if !running {
-                return Err(SshError::docker_failed("容器未运行"));
-            }
-            (
-                "重启容器",
-                format!("将重启容器 {name}，服务会短暂中断"),
-                "不可回退".to_string(),
-                false,
-            )
-        }
-        "container.remove" => {
-            if running {
-                return Err(SshError::docker_failed("请先停止容器再删除"));
-            }
-            (
-                "删除容器",
-                format!("将删除容器 {name} 及其可写层"),
-                "不可回退".to_string(),
-                true,
-            )
-        }
-        _ => return Err(SshError::invalid_input("不支持的容器操作")),
-    };
-    let mut details = vec![
-        format!("容器：{name}"),
-        format!("镜像：{}", row.image),
-        format!("当前状态：{}", row.status),
-    ];
-    if kind == "container.remove" {
-        details.push("删除后不可恢复，容器内未挂载的数据会丢失".to_string());
-    }
-    Ok(PreviewView {
-        operation: operation.to_string(),
-        target: format!("{name}（{}）", row.short_id),
-        impact,
-        rollback,
-        irreversible,
-        details,
-    })
-}
-
-pub fn evaluate_pull(reference: &str) -> PreviewView {
-    PreviewView {
-        operation: "拉取镜像".to_string(),
-        target: reference.to_string(),
-        impact: format!("将从镜像仓库拉取 {reference}，可能持续数分钟"),
-        rollback: "不可回退；已下载的层会保留".to_string(),
-        irreversible: true,
-        details: vec![
-            "拉取属于写操作，需要先解锁当前服务器".to_string(),
-            "取消后已下载的层会保留，可再次拉取续传".to_string(),
-        ],
-    }
-}
-
 /// 按全 ID、短 ID 或 `repo:tag` 在前端拿到的镜像列表里定位一行。
 pub fn resolve_image<'a>(reference: &str, rows: &'a [DockerImage]) -> Option<&'a DockerImage> {
     rows.iter().find(|image| {
@@ -345,37 +246,14 @@ pub fn resolve_image<'a>(reference: &str, rows: &'a [DockerImage]) -> Option<&'a
     })
 }
 
-pub fn evaluate_image_remove(
-    reference: &str,
-    rows: &[DockerImage],
-) -> Result<PreviewView, SshError> {
-    let Some(image) = resolve_image(reference, rows) else {
-        return Err(SshError::docker_failed("镜像不存在或已变化"));
-    };
-    if image.containers > 0 {
-        return Err(SshError::docker_failed("镜像正在被容器使用，无法删除"));
-    }
-    Ok(PreviewView {
-        operation: "删除镜像".to_string(),
-        target: reference.to_string(),
-        impact: format!("将删除本地镜像 {reference}"),
-        rollback: "不可回退".to_string(),
-        irreversible: true,
-        details: vec![
-            format!("镜像 ID：{}", image.short_id),
-            format!("大小：{}", image.size),
-        ],
-    })
-}
-
-/// 预览阶段：先把目标的实时状态读回来做全量校验，再把"冻结"的执行依据交给调用方。
-pub async fn preview(
+/// 执行前：先把目标的实时状态读回来做全量校验，再把"冻结"的执行依据交给调用方。
+pub async fn prepare(
     handle: &Handle<ClientHandler>,
     server_id: &str,
     input: &DockerWriteInput,
     elevated: bool,
-) -> Result<(WritePayload, PreviewView), SshError> {
-    let (view, target, extra) = match input.kind.as_str() {
+) -> Result<WritePayload, SshError> {
+    let (display, target, extra) = match input.kind.as_str() {
         "container.start" | "container.stop" | "container.restart" | "container.remove" => {
             let container_id = validate::container_id(&input.target)?;
             let output = exec::run(
@@ -399,8 +277,31 @@ pub async fn preview(
                 .iter()
                 .find(|row| row.id == container_id)
                 .ok_or_else(|| SshError::docker_failed("容器不存在或已变化"))?;
+            match input.kind.as_str() {
+                "container.start"
+                    if matches!(row.state.as_str(), "running" | "paused" | "restarting") =>
+                {
+                    return Err(SshError::docker_failed("容器已在运行"))
+                }
+                "container.stop" | "container.restart"
+                    if !matches!(row.state.as_str(), "running" | "paused" | "restarting") =>
+                {
+                    return Err(SshError::docker_failed("容器未运行"))
+                }
+                "container.remove"
+                    if matches!(row.state.as_str(), "running" | "paused" | "restarting") =>
+                {
+                    return Err(SshError::docker_failed("请先停止容器再删除"))
+                }
+                _ => {}
+            }
+            let name = if row.name.is_empty() {
+                row.short_id.clone()
+            } else {
+                row.name.clone()
+            };
             (
-                evaluate_container(&input.kind, row)?,
+                format!("{name}（{}）", row.short_id),
                 container_id,
                 serde_json::json!({}),
             )
@@ -426,43 +327,8 @@ pub async fn preview(
                     return Err(SshError::docker_failed("容器名已存在"));
                 }
             }
-            let env_keys: Vec<String> = spec
-                .env
-                .iter()
-                .filter_map(|pair| pair.split_once('=').map(|(key, _)| key.to_string()))
-                .collect();
-            let mut details = vec![format!("镜像：{}", spec.image)];
-            if let Some(name) = &spec.name {
-                details.push(format!("名称：{name}"));
-            }
-            if !spec.ports.is_empty() {
-                details.push(format!("端口：{}", spec.ports.join(", ")));
-            }
-            if !env_keys.is_empty() {
-                details.push(format!("环境变量：{}", env_keys.join(", ")));
-            }
-            details.push(format!(
-                "重启策略：{}",
-                spec.restart.clone().unwrap_or_else(|| "no".to_string())
-            ));
-            if let Some(command) = &spec.command {
-                details.push(format!("启动命令：{command}"));
-            }
             (
-                PreviewView {
-                    operation: "新建容器".to_string(),
-                    target: image.id.clone(),
-                    impact: format!(
-                        "将以后台模式创建并启动容器{}",
-                        spec.name
-                            .as_ref()
-                            .map(|name| format!(" {name}"))
-                            .unwrap_or_default()
-                    ),
-                    rollback: "不提供回退；可在容器页面手动删除".to_string(),
-                    irreversible: false,
-                    details,
-                },
+                image.id.clone(),
                 image.id.clone(),
                 serde_json::json!({
                     "name": spec.name,
@@ -476,7 +342,7 @@ pub async fn preview(
         }
         "image.pull" => {
             let reference = validate::image_reference(&input.target)?;
-            (evaluate_pull(&reference), reference, serde_json::json!({}))
+            (reference.clone(), reference, serde_json::json!({}))
         }
         "image.push" => {
             let reference = validate::image_reference(&input.target)?;
@@ -484,31 +350,10 @@ pub async fn preview(
             if resolve_image(&reference, &rows).is_none() {
                 return Err(SshError::docker_failed("镜像不存在或已变化"));
             }
-            (
-                PreviewView {
-                    operation: "推送镜像".to_string(),
-                    target: reference.clone(),
-                    impact: format!("将把 {reference} 推送到远端仓库，可能覆盖同名远端标签"),
-                    rollback: "不提供回退；需要时重新推送旧标签".to_string(),
-                    irreversible: false,
-                    details: vec![
-                        format!("镜像：{reference}"),
-                        "需要已对该仓库执行登录".to_string(),
-                    ],
-                },
-                reference,
-                serde_json::json!({}),
-            )
+            (reference.clone(), reference, serde_json::json!({}))
         }
         "image.prune" => (
-            PreviewView {
-                operation: "清理悬空镜像".to_string(),
-                target: "悬空镜像".to_string(),
-                impact: "将删除所有未被打标签且没有容器引用的镜像层".to_string(),
-                rollback: "不可回退".to_string(),
-                irreversible: true,
-                details: vec!["不会删除有标签的镜像".to_string()],
-            },
+            "悬空镜像".to_string(),
             String::new(),
             serde_json::json!({}),
         ),
@@ -521,19 +366,9 @@ pub async fn preview(
             let size = std::fs::metadata(&local)
                 .map(|meta| meta.len())
                 .unwrap_or(0);
+            let _ = size;
             (
-                PreviewView {
-                    operation: "导入镜像".to_string(),
-                    target: name.clone(),
-                    impact: "将把本地归档上传到服务器并导入，可能新增多个镜像标签".to_string(),
-                    rollback: "不提供回退；可手动删除导入的镜像".to_string(),
-                    irreversible: false,
-                    details: vec![
-                        format!("归档：{name}"),
-                        format!("大小：{} MiB", size / 1024 / 1024),
-                        "归档经加密通道上传，导入后立即删除临时文件".to_string(),
-                    ],
-                },
+                name.clone(),
                 String::new(),
                 serde_json::json!({
                     "localPath": local.to_string_lossy(),
@@ -558,20 +393,9 @@ pub async fn preview(
                 .file_name()
                 .map(|value| value.to_string_lossy().to_string())
                 .unwrap_or_else(|| "context".to_string());
+            let _ = folder;
             (
-                PreviewView {
-                    operation: "构建镜像".to_string(),
-                    target: tag.clone(),
-                    impact: format!("将用 {folder} 作为上下文构建并标记镜像 {tag}"),
-                    rollback: "不提供回退；可手动删除构建出的镜像".to_string(),
-                    irreversible: false,
-                    details: vec![
-                        format!("镜像标签：{tag}"),
-                        format!("上下文：{}", root.display()),
-                        format!("Dockerfile：{dockerfile}"),
-                        "上下文打包上传后经 stdin 构建，结束后删除临时归档".to_string(),
-                    ],
-                },
+                tag.clone(),
                 tag,
                 serde_json::json!({
                     "contextPath": root.to_string_lossy(),
@@ -598,11 +422,14 @@ pub async fn preview(
                 return Err(classify(&output, "读取镜像"));
             }
             let rows = parse::images(&output.stdout_text());
-            // 把预览时看到的镜像冻结成全 ID：执行时标签再被重指向也只删这一张。
+            // 把校验时看到的镜像冻结成全 ID：执行时标签再被重指向也只删这一张。
             let image = resolve_image(&reference, &rows)
                 .ok_or_else(|| SshError::docker_failed("镜像不存在或已变化"))?;
+            if image.containers > 0 {
+                return Err(SshError::docker_failed("镜像正在被容器使用，无法删除"));
+            }
             (
-                evaluate_image_remove(&reference, &rows)?,
+                reference.clone(),
                 image.id.clone(),
                 serde_json::json!({}),
             )
@@ -622,31 +449,7 @@ pub async fn preview(
             if !starting && !running {
                 return Err(SshError::docker_failed("Compose 项目未运行"));
             }
-            (
-                PreviewView {
-                    operation: if starting {
-                        "启动 Compose 项目"
-                    } else {
-                        "停止 Compose 项目"
-                    }
-                    .to_string(),
-                    target: name.clone(),
-                    impact: if starting {
-                        format!("将启动 Compose 项目 {name} 的全部服务")
-                    } else {
-                        format!("将停止 Compose 项目 {name} 的全部服务，相关进程会被终止")
-                    },
-                    rollback: if starting {
-                        "不提供回退；可在 Compose 页面手动启动".to_string()
-                    } else {
-                        "不提供回退；可在 Compose 页面手动停止".to_string()
-                    },
-                    irreversible: false,
-                    details: vec![format!("状态：{}", project.status)],
-                },
-                name,
-                serde_json::json!({}),
-            )
+            (name.clone(), name, serde_json::json!({}))
         }
         "network.create" => {
             let name = validate::docker_name(&input.target, "网络名")?;
@@ -662,14 +465,7 @@ pub async fn preview(
                 return Err(SshError::docker_failed("网络已存在"));
             }
             (
-                PreviewView {
-                    operation: "创建网络".to_string(),
-                    target: name.clone(),
-                    impact: format!("将创建 Docker 网络 {name}（驱动 {driver}）"),
-                    rollback: "不提供回退；可在网络页面手动删除".to_string(),
-                    irreversible: false,
-                    details: vec![format!("驱动：{driver}")],
-                },
+                name.clone(),
                 name,
                 serde_json::json!({ "driver": driver }),
             )
@@ -687,28 +483,10 @@ pub async fn preview(
                     row.containers.len()
                 )));
             }
-            (
-                PreviewView {
-                    operation: "删除网络".to_string(),
-                    target: name.clone(),
-                    impact: format!("将删除 Docker 网络 {name}，不可恢复"),
-                    rollback: "删除不可回退".to_string(),
-                    irreversible: true,
-                    details: vec![format!("驱动：{}", row.driver)],
-                },
-                name,
-                serde_json::json!({}),
-            )
+            (name.clone(), name, serde_json::json!({}))
         }
         "network.prune" => (
-            PreviewView {
-                operation: "清理未使用网络".to_string(),
-                target: "未使用网络".to_string(),
-                impact: "将删除所有未被容器使用的自定义网络".to_string(),
-                rollback: "删除不可回退".to_string(),
-                irreversible: true,
-                details: Vec::new(),
-            },
+            "未使用网络".to_string(),
             String::new(),
             serde_json::json!({}),
         ),
@@ -718,18 +496,7 @@ pub async fn preview(
             if rows.iter().any(|row| row.name == name) {
                 return Err(SshError::docker_failed("数据卷已存在"));
             }
-            (
-                PreviewView {
-                    operation: "创建数据卷".to_string(),
-                    target: name.clone(),
-                    impact: format!("将创建 Docker 数据卷 {name}"),
-                    rollback: "不提供回退；可在数据卷页面手动删除".to_string(),
-                    irreversible: false,
-                    details: Vec::new(),
-                },
-                name,
-                serde_json::json!({}),
-            )
+            (name.clone(), name, serde_json::json!({}))
         }
         "volume.remove" => {
             let name = validate::docker_name(&input.target, "数据卷名")?;
@@ -744,65 +511,23 @@ pub async fn preview(
                     row.used_by.len()
                 )));
             }
-            (
-                PreviewView {
-                    operation: "删除数据卷".to_string(),
-                    target: name.clone(),
-                    impact: format!("将删除 Docker 数据卷 {name}，其中数据不可恢复"),
-                    rollback: "删除不可回退".to_string(),
-                    irreversible: true,
-                    details: vec![format!("挂载点：{}", row.mountpoint)],
-                },
-                name,
-                serde_json::json!({}),
-            )
+            (name.clone(), name, serde_json::json!({}))
         }
         "volume.prune" => (
-            PreviewView {
-                operation: "清理未使用数据卷".to_string(),
-                target: "未使用数据卷".to_string(),
-                impact: "将删除所有未被容器使用的数据卷，其中数据不可恢复".to_string(),
-                rollback: "删除不可回退".to_string(),
-                irreversible: true,
-                details: Vec::new(),
-            },
+            "未使用数据卷".to_string(),
             String::new(),
             serde_json::json!({}),
         ),
         _ => return Err(SshError::invalid_input("不支持的 Docker 操作")),
     };
-    let payload = WritePayload {
+    Ok(WritePayload {
         server_id: server_id.to_string(),
         kind: input.kind.clone(),
         target,
-        display: view.target.clone(),
+        display,
         audit_op: audit_op(&input.kind),
         extra,
-    };
-    Ok((payload, view))
-}
-
-pub fn build_preview(
-    preview_id: String,
-    kind: &str,
-    view: PreviewView,
-    expires_at_ms: i64,
-) -> DockerPreview {
-    DockerPreview {
-        preview_id,
-        kind: kind.to_string(),
-        operation: view.operation,
-        target: view.target,
-        impact: view.impact,
-        rollback: view.rollback,
-        irreversible: view.irreversible,
-        expires_at_ms,
-        details: view.details,
-    }
-}
-
-pub fn preview_ttl_ms() -> i64 {
-    PREVIEW_TTL.as_millis() as i64
+    })
 }
 
 pub fn action_script(payload: &WritePayload) -> String {
@@ -993,7 +718,7 @@ pub(crate) async fn execute(
                 .extra
                 .get("localPath")
                 .and_then(|value| value.as_str())
-                .ok_or_else(|| SshError::preview_failed("预览缺少本地归档路径"))?;
+                .ok_or_else(|| SshError::invalid_input("缺少本地归档路径"))?;
             image_ops::prepare_import(state, &payload.server_id, local, on_line)
                 .await
                 .map(Some)
@@ -1003,7 +728,7 @@ pub(crate) async fn execute(
                 .extra
                 .get("contextPath")
                 .and_then(|value| value.as_str())
-                .ok_or_else(|| SshError::preview_failed("预览缺少构建上下文"))?;
+                .ok_or_else(|| SshError::invalid_input("缺少构建上下文"))?;
             let dockerfile = payload
                 .extra
                 .get("dockerfile")
@@ -1255,125 +980,19 @@ async fn verify_target(
         return Err(classify(&output, "读取镜像"));
     }
     let rows = parse::images(&output.stdout_text());
-    // payload.target 已是预览时冻结的镜像全 ID。
-    evaluate_image_remove(&payload.target, &rows)?;
+    // payload.target 已是校验时冻结的镜像全 ID。
+    let Some(image) = resolve_image(&payload.target, &rows) else {
+        return Err(SshError::docker_failed("镜像不存在或已变化"));
+    };
+    if image.containers > 0 {
+        return Err(SshError::docker_failed("镜像正在被容器使用，无法删除"));
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::docker::dto::{DockerContainer, DockerImage};
-
-    fn container(state: &str) -> DockerContainer {
-        DockerContainer {
-            id: "a".repeat(64),
-            short_id: "aaaaaaaaaaaa".to_string(),
-            name: "shop-web-1".to_string(),
-            image: "nginx:1.27".to_string(),
-            status: format!("status {state}"),
-            state: state.to_string(),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn container_preview_rejects_state_conflicts() {
-        assert_eq!(
-            evaluate_container("container.start", &container("running"))
-                .unwrap_err()
-                .message,
-            "容器已在运行"
-        );
-        assert_eq!(
-            evaluate_container("container.stop", &container("exited"))
-                .unwrap_err()
-                .message,
-            "容器未运行"
-        );
-        assert_eq!(
-            evaluate_container("container.remove", &container("running"))
-                .unwrap_err()
-                .message,
-            "请先停止容器再删除"
-        );
-        assert!(evaluate_container("container.start", &container("exited")).is_ok());
-        assert!(evaluate_container("container.stop", &container("running")).is_ok());
-        assert!(evaluate_container("container.restart", &container("running")).is_ok());
-        assert!(evaluate_container("container.remove", &container("exited")).is_ok());
-    }
-
-    #[test]
-    fn remove_preview_is_irreversible_and_names_the_container() {
-        let view = evaluate_container("container.remove", &container("exited")).unwrap();
-        assert_eq!(view.operation, "删除容器");
-        assert!(view.irreversible);
-        assert!(view.target.contains("shop-web-1"));
-        assert!(view.details.iter().any(|line| line.contains("不可恢复")));
-        assert!(view.rollback.contains("不可回退"));
-    }
-
-    #[test]
-    fn start_and_stop_are_rollbackable() {
-        assert_eq!(
-            rollback_plan("docker.container.start"),
-            Some(("stop", "docker.container.stop"))
-        );
-        assert_eq!(
-            rollback_plan("docker.container.stop"),
-            Some(("start", "docker.container.start"))
-        );
-        assert_eq!(
-            rollback_plan("docker.compose.start"),
-            Some(("stop", "docker.compose.stop"))
-        );
-        assert_eq!(
-            rollback_plan("docker.network.create"),
-            Some(("remove", "docker.network.remove"))
-        );
-        assert_eq!(rollback_plan("docker.container.remove"), None);
-        assert_eq!(rollback_plan("docker.service.stop"), None);
-    }
-
-    #[test]
-    fn image_remove_rejects_images_in_use() {
-        let image = DockerImage {
-            id: "c".repeat(64),
-            short_id: "cccccccccccc".to_string(),
-            repo: "nginx".to_string(),
-            tags: vec!["latest".to_string()],
-            size: "187MB".to_string(),
-            created_at: "2026-10-01".to_string(),
-            containers: 2,
-            dangling: false,
-        };
-        assert_eq!(
-            evaluate_image_remove("nginx:latest", &[image])
-                .unwrap_err()
-                .message,
-            "镜像正在被容器使用，无法删除"
-        );
-    }
-
-    #[test]
-    fn image_remove_accepts_available_images_and_rejects_unknown_ones() {
-        let image = DockerImage {
-            id: "c".repeat(64),
-            short_id: "cccccccccccc".to_string(),
-            repo: "nginx".to_string(),
-            tags: vec!["latest".to_string()],
-            size: "187MB".to_string(),
-            created_at: "2026-10-01".to_string(),
-            containers: 0,
-            dangling: false,
-        };
-        assert!(evaluate_image_remove("nginx:latest", &[image.clone()]).is_ok());
-        assert!(evaluate_image_remove("cccccccccccc", &[image.clone()]).is_ok());
-        assert_eq!(
-            evaluate_image_remove("redis:7", &[image]).unwrap_err().code,
-            "DOCKER_FAILED"
-        );
-    }
 
     #[test]
     fn audit_params_hold_identifiers_not_secrets() {

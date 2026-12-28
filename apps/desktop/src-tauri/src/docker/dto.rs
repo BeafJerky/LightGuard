@@ -203,20 +203,6 @@ pub struct ImageUpdateStatus {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DockerPreview {
-    pub preview_id: String,
-    pub kind: String,
-    pub operation: String,
-    pub target: String,
-    pub impact: String,
-    pub rollback: String,
-    pub irreversible: bool,
-    pub expires_at_ms: i64,
-    pub details: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct DockerWriteResult {
     pub audit_id: i64,
     pub target: String,

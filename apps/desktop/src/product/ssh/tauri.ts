@@ -33,8 +33,7 @@ import {
   type TextPreview,
   type TransferProgress,
   type WriteEvent,
-  type WritePreview,
-  type WritePreviewInput,
+  type WriteExecuteInput,
   type WriteProgress,
   type WriteResult,
   type UploadSource,
@@ -229,13 +228,12 @@ export const tauriBackend: SshBackend = {
     return call<PermitStatus>('permit_lock', { serverId });
   },
 
-  writePreview(input: WritePreviewInput) {
-    return call<WritePreview>('write_preview', { ...input });
-  },
-
-  writeExecute(previewId: string, onEvent?: Channel<WriteProgress>) {
+  writeExecute(input: WriteExecuteInput, onEvent?: Channel<WriteProgress>) {
     return call<WriteResult>('write_execute', {
-      previewId,
+      serverId: input.serverId,
+      kind: input.kind,
+      payload: input.payload,
+      transferId: input.transferId,
       onEvent: onEvent ?? new Channel<WriteProgress>(),
     });
   },

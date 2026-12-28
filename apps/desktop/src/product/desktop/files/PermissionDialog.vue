@@ -15,14 +15,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   changed: [];
-  needPermit: [];
   viewAudit: [];
 }>();
 
 const presets = ['644', '755', '600', '700'];
 const mode = ref(props.currentMode);
-const { preview, busy, failure, expired, remaining, runPreview, runExecute, reset } =
-  useWriteFlow(() => props.serverId, 'chmod', () => props.path);
+const { busy, failure, run, reset } = useWriteFlow(() => props.serverId, 'chmod');
 
 watch(
   () => props.open,
@@ -33,12 +31,8 @@ watch(
   },
 );
 
-async function onPreview() {
-  await runPreview({ path: props.path, mode: mode.value.trim() });
-}
-
-async function onExecute() {
-  if (!(await runExecute())) return;
+async function onSubmit() {
+  if (!(await run({ path: props.path, mode: mode.value.trim() }))) return;
   emit('changed');
   emit('close');
 }
@@ -51,15 +45,11 @@ async function onExecute() {
     title="修改权限"
     :server-name="serverName"
     :target-label="path"
-    :preview="preview"
     :failure="failure"
     :busy="busy"
-    :expired="expired"
-    :remaining="remaining"
-    @preview="onPreview"
-    @confirm="onExecute"
+    submit-label="应用"
+    @confirm="onSubmit"
     @close="emit('close')"
-    @need-permit="emit('needPermit')"
     @view-audit="emit('viewAudit')"
   >
     <label class="permission-dialog__field">
@@ -68,7 +58,7 @@ async function onExecute() {
         v-model:value="mode"
         :input-props="{ 'aria-label': '权限', autocomplete: 'off', spellcheck: false }"
         :maxlength="4"
-        @keydown.enter="onPreview"
+        @keydown.enter="onSubmit"
       />
     </label>
     <div class="permission-dialog__presets">

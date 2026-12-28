@@ -25,7 +25,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   uploaded: [count: number];
-  needPermit: [];
   viewAudit: [];
 }>();
 
@@ -37,13 +36,8 @@ const policy = ref<'skip' | 'overwrite'>('skip');
 const progress = ref<WriteProgress | null>(null);
 const taskId = ref('');
 let cancelRequested = false;
-const { preview, busy, failure, expired, remaining, runPreview, runExecute, reset } =
-  useWriteFlow(() => props.serverId, 'upload-dir', () => props.dir);
+const { busy, failure, run, reset } = useWriteFlow(() => props.serverId, 'upload-dir');
 
-const conflicts = computed<string[]>(() => {
-  const value = preview.value?.details?.conflicts;
-  return Array.isArray(value) ? (value as string[]) : [];
-});
 const topLevel = computed<string[]>(() => {
   const seen: string[] = [];
   for (const entry of props.report.entries) {
@@ -65,19 +59,13 @@ watch(
   },
 );
 
-async function onPreview() {
-  await runPreview({
-    dir: props.dir,
-    archivePath: props.archivePath,
-    policy: policy.value,
-    fileCount: props.report.fileCount,
-    totalBytes: props.report.totalBytes,
-  });
+function makeTransferId(): string {
+  return `up-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-async function onExecute() {
-  if (!preview.value) return;
-  const previewId = preview.value.previewId;
+async function onUpload() {
+  if (busy.value) return;
+  const id = makeTransferId();
   const names = topLevel.value;
   cancelRequested = false;
   taskId.value = beginWriteTransfer({
@@ -90,7 +78,7 @@ async function onExecute() {
     targetPath: props.dir,
     cancel: () => {
       cancelRequested = true;
-      void ssh.sftpTransferCancel(previewId);
+      void ssh.sftpTransferCancel(id);
     },
   });
   const channel =
@@ -103,15 +91,17 @@ async function onExecute() {
       updateWriteTransfer(taskId.value, event, props.report.fileCount);
     };
   }
-  const result = await runExecute(channel);
+  const result = await run(
+    { dir: props.dir, archivePath: props.archivePath, policy: policy.value },
+    { transferId: id, onEvent: channel },
+  );
   if (!result) {
     if (cancelRequested) transferStore.markCanceled(taskId.value);
     else failWriteTransfer(taskId.value, failure.value?.message ?? '上传目录失败');
     return;
   }
   finishWriteTransfer(taskId.value, result);
-  const skipped = policy.value === 'skip' ? conflicts.value.length : 0;
-  emit('uploaded', Math.max(0, props.report.fileCount - skipped));
+  emit('uploaded', props.report.fileCount);
   emit('close');
 }
 
@@ -128,15 +118,11 @@ function cancelUpload() {
     title="上传目录"
     :server-name="serverName"
     :target-label="dir"
-    :preview="preview"
     :failure="failure"
     :busy="busy"
-    :expired="expired"
-    :remaining="remaining"
-    @preview="onPreview"
-    @confirm="onExecute"
+    submit-label="上传"
+    @confirm="onUpload"
     @close="emit('close')"
-    @need-permit="emit('needPermit')"
     @view-audit="emit('viewAudit')"
   >
     <div class="upload-dir-dialog__policy" role="group" aria-label="冲突策略">
@@ -147,7 +133,7 @@ function cancelUpload() {
         type="button"
         :data-policy="item.value"
         :class="{ 'is-active': policy === item.value }"
-        :disabled="Boolean(preview)"
+        :disabled="busy"
         @click="policy = item.value"
       >
         {{ item.label }}
@@ -157,12 +143,6 @@ function cancelUpload() {
     <ul class="upload-dir-dialog__files">
       <li v-for="name in topLevel" :key="name">
         <span class="upload-dir-dialog__name">{{ name }}</span>
-        <span
-          class="upload-dir-dialog__action"
-          :class="conflicts.includes(name) ? 'is-conflict' : 'is-create'"
-        >
-          {{ conflicts.includes(name) ? (policy === 'overwrite' ? '覆盖' : '跳过') : '新建' }}
-        </span>
       </li>
     </ul>
     <p class="upload-dir-dialog__meta">
@@ -226,12 +206,6 @@ function cancelUpload() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.upload-dir-dialog__action.is-conflict {
-  color: var(--lg-warning);
-}
-.upload-dir-dialog__action.is-create {
-  color: var(--lg-success);
 }
 .upload-dir-dialog__meta {
   margin: 0 0 8px;

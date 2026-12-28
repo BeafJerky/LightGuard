@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import FilesApp from './FilesApp.vue';
 import type { Server } from '../../types';
-import { applyPermit, guardState, resetGuard } from '../../guard/store';
+import { guardState } from '../../guard/store';
 import { resetTransferStore, transferStore } from '../../transfers/store';
 
 const { backend, dragDrop } = vi.hoisted(() => {
@@ -63,7 +63,6 @@ const { backend, dragDrop } = vi.hoisted(() => {
     dragOutCapabilities: vi.fn(async () => ({ shellHook: 'ready', protocol: 1 })),
     startDragOut: vi.fn(),
     cleanupDragHandoff: vi.fn(async () => {}),
-    writePreview: vi.fn(),
     writeExecute: vi.fn(),
   };
   return { backend, dragDrop };
@@ -124,7 +123,10 @@ describe('FilesApp', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     dragDrop.handler = null;
-    resetGuard();
+    guardState.busy = false;
+    guardState.error = '';
+    guardState.errorHint = '';
+    guardState.errorCode = '';
     resetTransferStore();
     window.localStorage.removeItem('lg.files.view');
     window.localStorage.removeItem('lg.files.icons');
@@ -553,17 +555,53 @@ describe('FilesApp', () => {
     wrapper.unmount();
   });
 
-  it('routes the locked new-folder button to the permit panel', async () => {
+  it('opens the new-folder dialog directly without a permit step', async () => {
     const wrapper = await mountOnline();
     const button = wrapper.get('[data-action="new-folder"]');
-    // 锁定态只做 aria-disabled：按钮必须仍然可聚焦，用户才能发现原因。
-    expect(button.attributes('aria-disabled')).toBe('true');
-    expect(button.attributes('disabled')).toBeUndefined();
+    expect(button.attributes('aria-disabled')).toBeUndefined();
+    expect(button.attributes('title')).toBe('新建文件夹');
 
     await button.trigger('click');
     await flushPromises();
-    expect(guardState.permitPanelOpen).toBe(true);
+    expect(wrapper.find('.new-folder').exists()).toBe(true);
+    expect(wrapper.find('[data-action="preview"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('creates a folder from the toolbar, refreshes the list and restores focus', async () => {
+    backend.writeExecute.mockResolvedValueOnce({ auditId: 1, path: '/home/test/reports' });
+
+    const wrapper = await mountOnline();
+    const button = wrapper.get('[data-action="new-folder"]');
+    expect(button.attributes('aria-disabled')).toBeUndefined();
+    (button.element as HTMLButtonElement).focus();
+
+    await button.trigger('click');
+    await flushPromises();
+    // 对话框自己带主机名：弹层浮在整个桌面上，确认页必须能定位到哪台服务器。
+    expect(wrapper.find('.new-folder').text()).toContain('web-01');
+    await wrapper.get('input[aria-label="文件夹名称"]').setValue('reports');
+
+    const listingsBefore = backend.sftpList.mock.calls.length;
+    await wrapper.get('[data-action="confirm"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+
+    expect(backend.writeExecute).toHaveBeenCalledWith(
+      {
+        serverId: 'srv_1',
+        kind: 'mkdir',
+        payload: { dir: '/home/test', name: 'reports' },
+        transferId: undefined,
+      },
+      undefined,
+    );
+    // 刷新复用的是文件应用既有的列目录路径。
+    expect(backend.sftpList.mock.calls.length).toBeGreaterThan(listingsBefore);
     expect(wrapper.find('.new-folder').exists()).toBe(false);
+    expect(wrapper.find('[data-path="/home/test/reports"]').classes()).toContain('is-selected');
+    // 关闭后焦点回到触发按钮。
+    expect(document.activeElement).toBe(button.element);
     wrapper.unmount();
   });
 
@@ -688,69 +726,7 @@ describe('FilesApp', () => {
     wrapper.unmount();
   });
 
-  it('creates a folder from the toolbar, refreshes the list and restores focus', async () => {
-    applyPermit({
-      serverId: 'srv_1',
-      locked: false,
-      minutes: 15,
-      expiresAtMs: Date.now() + 15 * 60_000,
-      writeActive: false,
-    });
-    backend.writePreview.mockResolvedValueOnce({
-      previewId: 'p1',
-      kind: 'mkdir',
-      path: '/home/test/reports',
-      operation: '新建文件夹',
-      target: '/home/test/reports',
-      impact: '将在 /home/test/reports 创建文件夹',
-      rollback: '执行后可在审计中回退（仅删除空目录）',
-      irreversible: false,
-      expiresAtMs: Date.now() + 60_000,
-    });
-    backend.writeExecute.mockResolvedValueOnce({ auditId: 1, path: '/home/test/reports' });
-
-    const wrapper = await mountOnline();
-    const button = wrapper.get('[data-action="new-folder"]');
-    expect(button.attributes('aria-disabled')).toBeUndefined();
-    (button.element as HTMLButtonElement).focus();
-
-    await button.trigger('click');
-    await flushPromises();
-    // 对话框自己带主机名：弹层浮在整个桌面上，确认页必须能定位到哪台服务器。
-    expect(wrapper.find('.new-folder').text()).toContain('web-01');
-    await wrapper.get('input[aria-label="文件夹名称"]').setValue('reports');
-    await wrapper.get('[data-action="preview"]').trigger('click');
-    await flushPromises();
-    expect(backend.writePreview).toHaveBeenCalledWith({
-      serverId: 'srv_1',
-      kind: 'mkdir',
-      payload: { dir: '/home/test', name: 'reports' },
-    });
-    expect(wrapper.find('.new-folder').text()).toContain('web-01 · /home/test/reports');
-
-    const listingsBefore = backend.sftpList.mock.calls.length;
-    await wrapper.get('[data-action="confirm"]').trigger('click');
-    await flushPromises();
-    await flushPromises();
-
-    expect(backend.writeExecute).toHaveBeenCalledWith('p1');
-    // 刷新复用的是文件应用既有的列目录路径。
-    expect(backend.sftpList.mock.calls.length).toBeGreaterThan(listingsBefore);
-    expect(wrapper.find('.new-folder').exists()).toBe(false);
-    expect(wrapper.find('[data-path="/home/test/reports"]').classes()).toContain('is-selected');
-    // 关闭后焦点回到触发按钮。
-    expect(document.activeElement).toBe(button.element);
-    wrapper.unmount();
-  });
-
   it('opens rename from the context menu', async () => {
-    applyPermit({
-      serverId: 'srv_1',
-      locked: false,
-      minutes: 15,
-      expiresAtMs: Date.now() + 15 * 60_000,
-      writeActive: false,
-    });
     const wrapper = await mountOnline();
     await wrapper
       .get('[data-path="/home/test/a.txt"]')
@@ -759,6 +735,7 @@ describe('FilesApp', () => {
     await wrapper.get('[data-action="rename"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('.rename-dialog').exists()).toBe(true);
+    expect(wrapper.find('[data-action="preview"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

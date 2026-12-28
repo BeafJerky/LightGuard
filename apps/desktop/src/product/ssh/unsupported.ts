@@ -33,7 +33,6 @@ export const unsupportedBackend: SshBackend = {
   permitStatus: async () => fail(),
   permitUnlock: async () => fail(),
   permitLock: async () => fail(),
-  writePreview: async () => fail(),
   writeExecute: async () => fail(),
   writeRollback: async () => fail(),
   pickUploadPaths: async () => fail(),

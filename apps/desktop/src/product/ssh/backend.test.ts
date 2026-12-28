@@ -25,10 +25,7 @@ describe('file error mapping', () => {
 
   it('keeps guard and alert codes with hints', () => {
     for (const code of [
-      'PERMIT_REQUIRED',
       'WRITE_BUSY',
-      'PREVIEW_EXPIRED',
-      'PREVIEW_FAILED',
       'WRITE_FAILED',
       'DB_UNAVAILABLE',
     ] as const) {

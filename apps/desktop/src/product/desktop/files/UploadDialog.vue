@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import { Channel } from '@tauri-apps/api/core';
 import { ssh, type UploadSource, type WriteProgress } from '../../ssh';
 import { useWriteFlow } from './useWriteFlow';
@@ -23,7 +23,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   uploaded: [count: number];
-  needPermit: [];
   viewAudit: [];
 }>();
 
@@ -36,20 +35,7 @@ const policy = ref<'skip' | 'overwrite' | 'rename'>('skip');
 const progress = ref<WriteProgress | null>(null);
 const taskId = ref('');
 let cancelRequested = false;
-const { preview, busy, failure, expired, remaining, runPreview, runExecute, reset } =
-  useWriteFlow(() => props.serverId, 'upload', () => props.dir);
-
-const planItems = computed(() => {
-  const files = preview.value?.details.files;
-  return Array.isArray(files) ? (files as Record<string, unknown>[]) : [];
-});
-
-const actionLabel = (action: unknown) => {
-  if (action === 'overwrite') return '覆盖';
-  if (action === 'rename') return '改名';
-  if (action === 'skip') return '跳过';
-  return '新建';
-};
+const { busy, failure, run, reset } = useWriteFlow(() => props.serverId, 'upload');
 
 watch(
   () => props.open,
@@ -63,18 +49,13 @@ watch(
   },
 );
 
-async function onPreview() {
-  await runPreview({
-    dir: props.dir,
-    conflictPolicy: policy.value,
-    files: props.files.map((file) => ({ path: file.path, name: file.name, size: file.size })),
-  });
+function makeTransferId(): string {
+  return `up-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-async function onExecute() {
-  if (!preview.value) return;
-  const filesTotal = planItems.value.length || props.files.length;
-  const previewId = preview.value.previewId;
+async function onUpload() {
+  if (busy.value) return;
+  const id = makeTransferId();
   cancelRequested = false;
   taskId.value = beginWriteTransfer({
     direction: 'upload',
@@ -82,14 +63,13 @@ async function onExecute() {
     serverName: props.serverName,
     name: props.files.length === 1 ? props.files[0].name : `${props.files.length} 个文件`,
     kind: 'file',
-    filesTotal,
+    filesTotal: props.files.length,
     targetPath: props.dir,
     cancel: () => {
       cancelRequested = true;
-      void ssh.sftpTransferCancel(previewId);
+      void ssh.sftpTransferCancel(id);
     },
   });
-  // 测试/Web 环境没有 Tauri IPC；只有真实运行时才创建 Channel。
   const channel =
     typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
       ? new Channel<WriteProgress>()
@@ -97,17 +77,24 @@ async function onExecute() {
   if (channel) {
     channel.onmessage = (event) => {
       progress.value = event;
-      updateWriteTransfer(taskId.value, event, filesTotal);
+      updateWriteTransfer(taskId.value, event, props.files.length);
     };
   }
-  const result = await runExecute(channel);
+  const result = await run(
+    {
+      dir: props.dir,
+      conflictPolicy: policy.value,
+      files: props.files.map((file) => ({ path: file.path, name: file.name, size: file.size })),
+    },
+    { transferId: id, onEvent: channel },
+  );
   if (!result) {
     if (cancelRequested) transferStore.markCanceled(taskId.value);
     else failWriteTransfer(taskId.value, failure.value?.message ?? '上传失败');
     return;
   }
   finishWriteTransfer(taskId.value, result);
-  emit('uploaded', planItems.value.filter((item) => item.action !== 'skip').length);
+  emit('uploaded', props.files.length);
   emit('close');
 }
 
@@ -124,15 +111,11 @@ function cancelUpload() {
     title="上传文件"
     :server-name="serverName"
     :target-label="dir"
-    :preview="preview"
     :failure="failure"
     :busy="busy"
-    :expired="expired"
-    :remaining="remaining"
-    @preview="onPreview"
-    @confirm="onExecute"
+    submit-label="上传"
+    @confirm="onUpload"
     @close="emit('close')"
-    @need-permit="emit('needPermit')"
     @view-audit="emit('viewAudit')"
   >
     <div class="upload-dialog__policy" role="group" aria-label="冲突策略">
@@ -143,7 +126,7 @@ function cancelUpload() {
         type="button"
         :data-policy="item.value"
         :class="{ 'is-active': policy === item.value }"
-        :disabled="Boolean(preview)"
+        :disabled="busy"
         @click="policy = item.value"
       >
         {{ item.label }}
@@ -154,14 +137,6 @@ function cancelUpload() {
       <li v-for="file in files" :key="file.path">
         <span class="upload-dialog__name">{{ file.name }}</span>
         <span class="upload-dialog__meta">{{ file.size }} B</span>
-        <span
-          v-for="item in planItems.filter((entry) => entry.name === file.name)"
-          :key="String(item.remotePath)"
-          class="upload-dialog__action"
-          :class="`is-${item.action}`"
-        >
-          {{ actionLabel(item.action) }}
-        </span>
       </li>
     </ul>
 
@@ -236,14 +211,9 @@ function cancelUpload() {
   white-space: nowrap;
 }
 
-.upload-dialog__meta,
-.upload-dialog__action {
+.upload-dialog__meta {
   color: var(--lg-text-secondary);
   font-size: var(--lg-fs-xs, 12px);
-}
-
-.upload-dialog__action.is-overwrite {
-  color: var(--lg-danger);
 }
 
 .upload-dialog__danger {

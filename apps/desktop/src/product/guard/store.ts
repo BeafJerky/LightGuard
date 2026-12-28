@@ -7,7 +7,6 @@ import {
   type PermitStatus,
   type WriteEvent,
   type WriteKind,
-  type WritePreview,
   type WriteProgress,
   type WriteResult,
 } from '../ssh';
@@ -16,8 +15,6 @@ export const guardState = reactive({
   // 写锁状态只存在许可条目里（`permitOf(id).writeActive`），不再单独维护一份表，
   // 否则 `ssh://permit` 与 `guard://write` 两个来源会各写各的。
   permits: {} as Record<string, PermitStatus>,
-  preview: null as WritePreview | null,
-  previewServerId: '',
   permitPanelOpen: false,
   busy: false,
   error: '',
@@ -78,11 +75,6 @@ function clearError(): void {
   guardState.errorCode = '';
 }
 
-function clearPreview(): void {
-  guardState.preview = null;
-  guardState.previewServerId = '';
-}
-
 export function isWriteActive(serverId: string): boolean {
   return permitOf(serverId).writeActive === true;
 }
@@ -124,60 +116,25 @@ export async function lockPermit(serverId: string): Promise<void> {
   }
 }
 
-export async function previewWrite(
+export async function executeWrite(
   serverId: string,
   kind: WriteKind,
   payload: Record<string, unknown>,
-): Promise<WritePreview | null> {
-  guardState.busy = true;
-  clearError();
-  try {
-    const preview = await ssh.writePreview({ serverId, kind, payload });
-    guardState.preview = preview;
-    guardState.previewServerId = serverId;
-    return preview;
-  } catch (error) {
-    fail(error);
-    return null;
-  } finally {
-    guardState.busy = false;
-  }
-}
-
-export function previewMkdir(
-  serverId: string,
-  dir: string,
-  name: string,
-): Promise<WritePreview | null> {
-  return previewWrite(serverId, 'mkdir', { dir, name });
-}
-
-export async function executePreview(
-  onEvent?: Channel<WriteProgress>,
+  options?: { transferId?: string; onEvent?: Channel<WriteProgress> },
 ): Promise<WriteResult | null> {
-  const preview = guardState.preview;
-  if (!preview) return null;
   guardState.busy = true;
   clearError();
   try {
-    const result = onEvent
-      ? await ssh.writeExecute(preview.previewId, onEvent)
-      : await ssh.writeExecute(preview.previewId);
-    clearPreview();
-    return result;
+    return await ssh.writeExecute(
+      { serverId, kind, payload, transferId: options?.transferId },
+      options?.onEvent,
+    );
   } catch (error) {
-    // 后端在 `write_execute` 里先 `take_preview` 再校验，失败的 id 已被消费，
-    // 留着它只会让重试撞 `PREVIEW_EXPIRED` 并渲染过期的影响面，所以失败即清空。
-    clearPreview();
     fail(error);
     return null;
   } finally {
     guardState.busy = false;
   }
-}
-
-export function discardPreview(): void {
-  clearPreview();
 }
 
 export async function rollbackAudit(auditId: number): Promise<boolean> {
@@ -204,7 +161,6 @@ export function closePermitPanel(): void {
 
 export function clearServer(serverId: string): void {
   delete guardState.permits[serverId];
-  if (guardState.previewServerId === serverId) clearPreview();
 }
 
 export function clearAll(): void {
@@ -213,7 +169,6 @@ export function clearAll(): void {
 
 export function resetGuard(): void {
   guardState.permits = {};
-  clearPreview();
   guardState.permitPanelOpen = false;
   guardState.busy = false;
   clearError();

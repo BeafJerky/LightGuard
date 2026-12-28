@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PermitEvent, WriteEvent, WritePreview } from '../ssh';
+import type { Channel } from '@tauri-apps/api/core';
+import type { PermitEvent, WriteEvent, WriteProgress } from '../ssh';
 
 const mocks = vi.hoisted(() => ({
   permitStatus: vi.fn(),
   permitUnlock: vi.fn(),
   permitLock: vi.fn(),
-  writePreview: vi.fn(),
   writeExecute: vi.fn(),
   writeRollback: vi.fn(),
   onPermit: vi.fn((_handler: (event: PermitEvent) => void) => () => {}),
@@ -27,36 +27,19 @@ import {
   clearAll,
   clearServer,
   closePermitPanel,
-  discardPreview,
-  executePreview,
+  executeWrite,
   formatRemaining,
   guardState,
   isWriteActive,
   lockPermit,
   openPermitPanel,
   permitOf,
-  previewMkdir,
   refreshPermit,
   resetGuard,
   rollbackAudit,
   subscribeGuard,
   unlockPermit,
 } from './store';
-
-function preview(): WritePreview {
-  return {
-    previewId: 'p1',
-    kind: 'mkdir',
-    path: '/data/reports',
-    operation: '新建文件夹',
-    target: '/data/reports',
-    impact: '将在 /data/reports 创建文件夹',
-    rollback: '可在审计中回退',
-    irreversible: false,
-    expiresAtMs: 1_700_000_060_000,
-    details: { path: '/data/reports' },
-  };
-}
 
 beforeEach(() => {
   resetGuard();
@@ -175,51 +158,39 @@ describe('guard store', () => {
     expect(guardState.errorCode).toBe('SESSION_NOT_FOUND');
   });
 
-  it('keeps one preview at a time and consumes it on execute', async () => {
-    mocks.writePreview.mockResolvedValueOnce(preview());
+  it('executes writes directly and passes transfer options through', async () => {
+    const onEvent = vi.fn() as unknown as Channel<WriteProgress>;
     mocks.writeExecute.mockResolvedValueOnce({ auditId: 7, path: '/data/reports' });
-
-    expect(await previewMkdir('srv_1', '/data', 'reports')).toEqual(preview());
-    expect(guardState.previewServerId).toBe('srv_1');
-    expect(guardState.preview?.previewId).toBe('p1');
-
-    expect(await executePreview()).toEqual({ auditId: 7, path: '/data/reports' });
-    expect(mocks.writeExecute).toHaveBeenCalledWith('p1');
-    expect(guardState.preview).toBeNull();
-    expect(guardState.previewServerId).toBe('');
-  });
-
-  it('surfaces preview and execute failures', async () => {
-    mocks.writePreview.mockRejectedValueOnce(
-      Object.assign(new Error('目标已存在：/data/x'), { code: 'PREVIEW_FAILED', hint: '换个名字' }),
+    expect(await executeWrite('srv_1', 'mkdir', { dir: '/data', name: 'reports' })).toEqual({
+      auditId: 7,
+      path: '/data/reports',
+    });
+    expect(mocks.writeExecute).toHaveBeenNthCalledWith(
+      1,
+      { serverId: 'srv_1', kind: 'mkdir', payload: { dir: '/data', name: 'reports' }, transferId: undefined },
+      undefined,
     );
-    expect(await previewMkdir('srv_1', '/data', 'x')).toBeNull();
-    expect(guardState.error).toBe('目标已存在：/data/x');
-    expect(guardState.errorCode).toBe('PREVIEW_FAILED');
+    expect(guardState.error).toBe('');
     expect(guardState.busy).toBe(false);
 
-    mocks.writePreview.mockResolvedValueOnce(preview());
-    await previewMkdir('srv_1', '/data', 'reports');
-    mocks.writeExecute.mockRejectedValueOnce(
-      Object.assign(new Error('预览已过期'), { code: 'PREVIEW_EXPIRED', hint: '重新预览' }),
+    mocks.writeExecute.mockResolvedValueOnce({ auditId: 8, path: '/data/a.txt' });
+    await executeWrite('srv_1', 'upload', { dir: '/data' }, { transferId: 'up-abc12345', onEvent });
+    expect(mocks.writeExecute).toHaveBeenNthCalledWith(
+      2,
+      { serverId: 'srv_1', kind: 'upload', payload: { dir: '/data' }, transferId: 'up-abc12345' },
+      onEvent,
     );
-    expect(await executePreview()).toBeNull();
-    expect(guardState.errorCode).toBe('PREVIEW_EXPIRED');
-    expect(guardState.errorHint).toBe('重新预览');
-    expect(guardState.error).toBe('预览已过期');
-    // 后端在 write_execute 里先 take_preview，失败的 id 已被消费，所以失败即清空预览，
-    // 错误信息保留下来给 UI 展示，调用方直接重新预览即可。
-    expect(guardState.preview).toBeNull();
-    expect(guardState.previewServerId).toBe('');
-    // discardPreview 只清预览，不清错误。
-    discardPreview();
-    expect(guardState.preview).toBeNull();
-    expect(guardState.errorCode).toBe('PREVIEW_EXPIRED');
   });
 
-  it('executes nothing without a preview', async () => {
-    expect(await executePreview()).toBeNull();
-    expect(mocks.writeExecute).not.toHaveBeenCalled();
+  it('records execute failures without throwing', async () => {
+    mocks.writeExecute.mockRejectedValueOnce(
+      Object.assign(new Error('目标已存在：/data/x'), { code: 'INVALID_INPUT', hint: '换个名字' }),
+    );
+    expect(await executeWrite('srv_1', 'mkdir', { dir: '/data', name: 'x' })).toBeNull();
+    expect(guardState.error).toBe('目标已存在：/data/x');
+    expect(guardState.errorHint).toBe('换个名字');
+    expect(guardState.errorCode).toBe('INVALID_INPUT');
+    expect(guardState.busy).toBe(false);
   });
 
   it('reports rollback failures', async () => {

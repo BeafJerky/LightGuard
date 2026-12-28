@@ -1,49 +1,27 @@
 import { mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../guard/store', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../guard/store')>();
-  return {
-    ...actual,
-    previewWrite: vi.fn(),
-    executePreview: vi.fn(),
-    discardPreview: vi.fn(),
-  };
-});
+vi.mock('../../guard/store', () => ({
+  executeWrite: vi.fn(),
+  guardState: { busy: false, error: '', errorHint: '', errorCode: '' },
+}));
 
-import { executePreview, guardState, previewWrite } from '../../guard/store';
+import { executeWrite, guardState } from '../../guard/store';
 import { resetTransferStore, transferStore } from '../../transfers/store';
 import UploadDialog from './UploadDialog.vue';
 
 describe('UploadDialog', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     resetTransferStore();
-    guardState.preview = null;
-    guardState.previewServerId = '';
+    guardState.busy = false;
+    guardState.error = '';
+    guardState.errorHint = '';
+    guardState.errorCode = '';
   });
 
-  it('previews conflict policy and executes with progress channel', async () => {
-    vi.mocked(previewWrite).mockImplementationOnce(async () => {
-      guardState.preview = {
-        previewId: 'up1',
-        kind: 'upload',
-        path: '/data',
-        operation: '上传文件',
-        target: '/data',
-        impact: '将上传 1 个文件',
-        rollback: 'create 可回退',
-        irreversible: false,
-        expiresAtMs: Date.now() + 60_000,
-        details: {
-          files: [
-            { name: 'a.txt', remotePath: '/data/a.txt', size: 3, action: 'create' },
-          ],
-        },
-      };
-      guardState.previewServerId = 'srv_1';
-      return guardState.preview;
-    });
-    vi.mocked(executePreview).mockResolvedValueOnce({ auditId: 9, path: '/data/a.txt' });
+  it('uploads directly with the chosen conflict policy and a transfer id', async () => {
+    vi.mocked(executeWrite).mockResolvedValueOnce({ auditId: 9, path: '/data/a.txt' });
 
     const wrapper = mount(UploadDialog, {
       props: {
@@ -58,18 +36,23 @@ describe('UploadDialog', () => {
     });
 
     await wrapper.get('[data-policy="rename"]').trigger('click');
-    await wrapper.get('[data-action="preview"]').trigger('click');
+    expect(wrapper.find('[data-action="preview"]').exists()).toBe(false);
+    await wrapper.get('[data-action="confirm"]').trigger('click');
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(previewWrite).toHaveBeenCalledWith('srv_1', 'upload', {
+
+    expect(executeWrite).toHaveBeenCalledTimes(1);
+    const [serverId, kind, payload, options] = vi.mocked(executeWrite).mock.calls[0];
+    expect(serverId).toBe('srv_1');
+    expect(kind).toBe('upload');
+    expect(payload).toEqual({
       dir: '/data',
       conflictPolicy: 'rename',
       files: [{ path: 'C:/tmp/a.txt', name: 'a.txt', size: 3 }],
     });
-    expect(wrapper.text()).toContain('新建');
+    const opts = options as { transferId?: string; onEvent?: unknown };
+    expect(opts.transferId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect('onEvent' in opts).toBe(true);
 
-    await wrapper.get('[data-action="confirm"]').trigger('click');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(executePreview).toHaveBeenCalled();
     expect(wrapper.emitted('uploaded')?.[0]?.[0]).toBe(1);
     expect(transferStore.history.value[0]).toMatchObject({
       direction: 'upload',

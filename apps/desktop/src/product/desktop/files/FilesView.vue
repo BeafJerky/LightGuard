@@ -4,7 +4,6 @@ import { LgIcon, LG_SCOPE_KEY } from '@lightguard/lightui';
 import type { Server } from '../../types';
 import type { FileEntry, FileKind } from '../../ssh/backend';
 import { ssh, toSshError, type UploadSource } from '../../ssh';
-import { openPermitPanel, permitOf } from '../../guard/store';
 import { openAudit } from '../../router';
 import { toast } from '../../ui';
 import FileList from './FileList.vue';
@@ -60,7 +59,6 @@ const searchOpen = ref(false);
 const favoritesOpen = ref(false);
 const favoritesList = ref<string[]>([]);
 const recentsList = ref<string[]>([]);
-const permit = computed(() => permitOf(props.server.id));
 
 const viewOptions = [
   { mode: 'grid' as const, label: '小图标' },
@@ -234,13 +232,7 @@ function dismissDownload(): void {
   pendingDownload.value = null;
 }
 
-// 「新建文件夹」是 v1 唯一的写入口：锁定时只负责把用户送到许可面板，解锁后才开对话框。
-// 工具栏按钮保持可聚焦（用 aria-disabled 而不是 disabled），否则「为什么点不动」无从发现。
 function onNewFolder() {
-  if (permit.value.locked) {
-    openPermitPanel();
-    return;
-  }
   newFolderOpen.value = true;
 }
 
@@ -261,11 +253,6 @@ async function onFolderCreated(name: string) {
   if (entry) files.select(entry);
 }
 
-function onNewFolderNeedPermit() {
-  closeNewFolder();
-  openPermitPanel();
-}
-
 function onViewAudit() {
   closeNewFolder();
   openAudit();
@@ -273,10 +260,6 @@ function onViewAudit() {
 
 function openWriteEntry(entry: FileEntry, target: 'rename' | 'permission' | 'delete') {
   context.value = null;
-  if (permit.value.locked) {
-    openPermitPanel();
-    return;
-  }
   if (target === 'rename') renameTarget.value = entry;
   else if (target === 'permission') permissionTarget.value = entry;
   else deleteTarget.value = entry;
@@ -308,16 +291,7 @@ async function onDeleted() {
   }
 }
 
-function onWriteNeedPermit(close: () => void) {
-  close();
-  openPermitPanel();
-}
-
 async function onUpload() {
-  if (permit.value.locked) {
-    openPermitPanel();
-    return;
-  }
   const picked = await ssh.pickUploadPaths();
   if (!picked.length) return;
   uploadFiles.value = picked;
@@ -343,10 +317,6 @@ const uploadDirReport = ref<ArchiveReport>({ fileCount: 0, totalBytes: 0, entrie
 const pendingFileBatch = ref<string[] | null>(null);
 
 async function openUploadPaths(paths: string[]) {
-  if (permit.value.locked) {
-    openPermitPanel();
-    return;
-  }
   const items = await ssh.classifyDragPaths(paths);
   uploadFiles.value = items
     .filter((item) => !item.isDir)
@@ -355,10 +325,6 @@ async function openUploadPaths(paths: string[]) {
 }
 
 async function openUploadDirs(dirs: string[]) {
-  if (permit.value.locked) {
-    openPermitPanel();
-    return;
-  }
   try {
     const prepared = await ssh.prepareUploadDir(dirs);
     uploadDirArchive.value = prepared.archivePath;
@@ -627,11 +593,9 @@ onBeforeUnmount(() => {
             ref="newFolderButton"
             type="button"
             class="lgfiles-cmd lgfiles-new-folder"
-            :class="{ 'is-locked': permit.locked }"
             data-action="new-folder"
             aria-label="新建文件夹"
-            :aria-disabled="permit.locked ? 'true' : undefined"
-            :title="permit.locked ? '需先解锁写操作' : '新建文件夹'"
+            title="新建文件夹"
             @click="onNewFolder"
           >
             <LgIcon name="folder-plus" :size="16" />
@@ -640,11 +604,9 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="lgfiles-cmd"
-            :class="{ 'is-locked': permit.locked }"
             data-action="upload"
             aria-label="上传"
-            :aria-disabled="permit.locked ? 'true' : undefined"
-            :title="permit.locked ? '需先解锁写操作' : '上传文件'"
+            title="上传文件"
             @click="onUpload"
           >
             <LgIcon name="arrow-up" :size="16" />
@@ -890,7 +852,6 @@ onBeforeUnmount(() => {
         <button
           type="button"
           data-action="rename"
-          :aria-disabled="permit.locked ? 'true' : undefined"
           @click="openWriteEntry(context.entry, 'rename')"
         >
           重命名
@@ -898,7 +859,6 @@ onBeforeUnmount(() => {
         <button
           type="button"
           data-action="permission"
-          :aria-disabled="permit.locked ? 'true' : undefined"
           @click="openWriteEntry(context.entry, 'permission')"
         >
           权限
@@ -906,7 +866,6 @@ onBeforeUnmount(() => {
         <button
           type="button"
           data-action="delete"
-          :aria-disabled="permit.locked ? 'true' : undefined"
           @click="openWriteEntry(context.entry, 'delete')"
         >
           删除
@@ -946,7 +905,6 @@ onBeforeUnmount(() => {
       :dir="files.currentPath.value"
       @close="closeNewFolder"
       @created="onFolderCreated"
-      @need-permit="onNewFolderNeedPermit"
       @view-audit="onViewAudit"
     />
     <RenameDialog
@@ -958,7 +916,6 @@ onBeforeUnmount(() => {
       :current-name="renameTarget.name"
       @close="renameTarget = null"
       @renamed="onRenamed"
-      @need-permit="onWriteNeedPermit(() => (renameTarget = null))"
       @view-audit="onViewAudit"
     />
     <PermissionDialog
@@ -970,7 +927,6 @@ onBeforeUnmount(() => {
       :current-mode="permissionTarget.mode.toString(8).padStart(3, '0')"
       @close="permissionTarget = null"
       @changed="onPermissionChanged"
-      @need-permit="onWriteNeedPermit(() => (permissionTarget = null))"
       @view-audit="onViewAudit"
     />
     <DeleteDialog
@@ -982,7 +938,6 @@ onBeforeUnmount(() => {
       :kind="deleteTarget.kind === 'dir' ? 'dir' : 'file'"
       @close="deleteTarget = null"
       @deleted="onDeleted"
-      @need-permit="onWriteNeedPermit(() => (deleteTarget = null))"
       @view-audit="onViewAudit"
     />
     <UploadDialog
@@ -994,7 +949,6 @@ onBeforeUnmount(() => {
       :files="uploadFiles"
       @close="closeUpload"
       @uploaded="onUploaded"
-      @need-permit="onWriteNeedPermit(closeUpload)"
       @view-audit="onViewAudit"
     />
     <UploadDirDialog
@@ -1008,7 +962,6 @@ onBeforeUnmount(() => {
       :report="uploadDirReport"
       @close="closeUploadDir"
       @uploaded="onDirUploaded"
-      @need-permit="onWriteNeedPermit(closeUploadDir)"
       @view-audit="onViewAudit"
     />
     <div v-if="dragUpload.dragOver.value" class="lgfiles-dropzone" aria-hidden="true">

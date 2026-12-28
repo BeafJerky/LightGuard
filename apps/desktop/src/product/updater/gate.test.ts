@@ -1,15 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { state } from '../store';
-import { guardState } from '../guard/store';
 import { setTerminalTabCount } from '../terminal/activity';
 import { gateMessage, updateGate } from './gate';
 import type { Server } from '../types';
-import type { WritePreview } from '../ssh';
 
 beforeEach(() => {
   state.servers.splice(0, state.servers.length);
   setTerminalTabCount(0);
-  guardState.preview = null;
 });
 
 describe('update install gate', () => {
@@ -28,14 +25,10 @@ describe('update install gate', () => {
     expect(updateGate().connections).toBe(3);
   });
 
-  it('counts terminal tabs and a pending write preview', () => {
+  it('counts terminal tabs', () => {
     setTerminalTabCount(2);
-    // gate 只关心「是否存在待确认的写操作」，不需要构造完整的 WritePreview。
-    guardState.preview = { serverId: 's1' } as unknown as WritePreview;
     const gate = updateGate();
     expect(gate.terminals).toBe(2);
-    expect(gate.pendingWrites).toBe(1);
     expect(gateMessage(gate)).toContain('2 个终端标签');
-    expect(gateMessage(gate)).toContain('待确认的写操作');
   });
 });

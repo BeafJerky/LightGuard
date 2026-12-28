@@ -4,12 +4,9 @@ import type {
   AlertSettings,
   LoadRule,
   OfflineRule,
-  PermitMinutes,
   ResourceRule,
   ToggleRule,
 } from '../types';
-
-export const PERMIT_OPTIONS: PermitMinutes[] = [5, 15, 30];
 
 export const DEFAULT_ALERT_RULES: AlertRules = {
   cpu: { enabled: true, threshold: 90, sustainSeconds: 180 },
@@ -111,14 +108,6 @@ export function normalizeAlertSettings(value: unknown): AlertSettings {
     if (Object.keys(partial).length) perServer[serverId] = partial;
   }
   return { rules, perServer };
-}
-
-export function normalizePermitMinutes(value: unknown): PermitMinutes {
-  return value === 5 || value === 15 || value === 30 ? value : 15;
-}
-
-export function normalizePermitSettings(value: unknown): { defaultMinutes: PermitMinutes } {
-  return { defaultMinutes: normalizePermitMinutes(record(value).defaultMinutes) };
 }
 
 export function effectiveRules(settings: AlertSettings, serverId: string): AlertRules {

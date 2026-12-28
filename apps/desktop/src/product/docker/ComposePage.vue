@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, type Ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { LgIcon } from '@lightguard/lightui';
 import type { Server } from '../types';
 import { toSshError } from '../ssh';
 import { toast } from '../ui';
-import { openPermitPanel, permitOf } from '../guard/store';
 import { dockerApi, type ComposeProject } from './api';
 import { useDockerWrite } from './useDockerAction';
-import DockerActionDialog from './DockerActionDialog.vue';
 
 const props = defineProps<{ server: Server }>();
-const dockerRoot = inject<Ref<HTMLElement | null>>('lg:docker-root', ref(null));
 
 const projects = ref<ComposeProject[]>([]);
 const loading = ref(true);
@@ -21,19 +18,8 @@ const logsText = ref('');
 const logsLoading = ref(false);
 
 const action = useDockerWrite(props.server);
-const {
-  preview: actionPreview,
-  busy: actionBusy,
-  progress: actionProgress,
-  error: actionError,
-  done: actionDone,
-  spent: actionSpent,
-  ask: askAction,
-  confirm: confirmAction,
-  close: closeActionState,
-} = action;
+const { busy: actionBusy, error: actionError, run } = action;
 
-const locked = computed(() => permitOf(props.server.id).locked);
 const summary = computed(() => `共 ${projects.value.length} 个 Compose 项目`);
 
 async function load(): Promise<void> {
@@ -50,24 +36,18 @@ async function load(): Promise<void> {
 }
 
 async function change(project: ComposeProject, actionKind: 'start' | 'stop'): Promise<void> {
-  if (locked.value) {
-    openPermitPanel();
+  if (actionBusy.value) return;
+  const outcome = await run({ kind: `compose.${actionKind}`, target: project.name });
+  if (!outcome) {
+    toast({ title: '无法执行', message: actionError.value, tone: 'error' });
     return;
   }
-  await askAction({ kind: `compose.${actionKind}`, target: project.name });
-}
-
-async function confirm(): Promise<void> {
-  const result = await confirmAction();
-  if (result) {
-    toast({ title: 'Compose 操作完成', message: result.message, tone: 'success' });
+  if (outcome.result === 'success') {
+    toast({ title: 'Compose 操作完成', message: outcome.message, tone: 'success' });
+    await load();
+  } else {
+    toast({ title: 'Compose 操作失败', message: outcome.message, tone: 'error' });
   }
-}
-
-async function close(): Promise<void> {
-  const hadDone = Boolean(actionDone.value);
-  closeActionState();
-  if (hadDone) await load();
 }
 
 async function showLogs(project: ComposeProject): Promise<void> {
@@ -120,8 +100,8 @@ onMounted(load);
         </div>
         <div class="lgdocker-resrow__actions">
           <button type="button" class="lgdocker-btn" @click="showLogs(project)">日志</button>
-          <button type="button" class="lgdocker-btn" @click="change(project, 'start')">启动</button>
-          <button type="button" class="lgdocker-btn" @click="change(project, 'stop')">停止</button>
+          <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="change(project, 'start')">启动</button>
+          <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="change(project, 'stop')">停止</button>
         </div>
       </article>
     </div>
@@ -139,18 +119,5 @@ onMounted(load);
         <pre class="lgdocker-logs__body">{{ logsLoading ? '正在读取日志…' : logsText || '没有日志输出。' }}</pre>
       </section>
     </div>
-
-    <Teleport v-if="actionPreview && dockerRoot" :to="dockerRoot">
-      <DockerActionDialog
-        :preview="actionPreview"
-        :busy="actionBusy"
-        :progress="actionProgress"
-        :error="actionError"
-        :done="actionDone"
-        :spent="actionSpent"
-        @confirm="confirm()"
-        @close="close()"
-      />
-    </Teleport>
   </section>
 </template>

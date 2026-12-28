@@ -1,9 +1,9 @@
 //! `daemon.json` 的纯函数协议：只合并 `registry-mirrors` 与 `proxies`，
-//! 其余键原样保留；预览只展示脱敏后的值。
+//! 其余键原样保留；输出与展示只使用脱敏后的值。
 
 use serde::{Deserialize, Serialize};
 
-use crate::docker::validate::{no_proxy, proxy_url, redact_url};
+use crate::docker::validate::{no_proxy, proxy_url};
 use crate::ssh::error::SshError;
 
 pub const DAEMON_PATH: &str = "/etc/docker/daemon.json";
@@ -167,32 +167,6 @@ pub fn merge(existing: &str, payload: &DaemonPayload) -> Result<DaemonMerge, Ssh
     })
 }
 
-/// 预览只展示键名与脱敏值，绝不返回凭据。
-pub fn preview_lines(merged: &DaemonMerge) -> Vec<String> {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&merged.rendered) else {
-        return Vec::new();
-    };
-    let mut lines = Vec::new();
-    if let Some(mirrors) = value
-        .get("registry-mirrors")
-        .and_then(|value| value.as_array())
-    {
-        for mirror in mirrors {
-            if let Some(mirror) = mirror.as_str() {
-                lines.push(format!("加速源：{}", redact_url(mirror)));
-            }
-        }
-    }
-    if let Some(proxies) = value.get("proxies").and_then(|value| value.as_object()) {
-        for (key, proxy) in proxies {
-            if let Some(proxy) = proxy.as_str() {
-                lines.push(format!("{key}：{}", redact_url(proxy)));
-            }
-        }
-    }
-    lines
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,9 +231,6 @@ mod tests {
         assert_eq!(value["proxies"]["http-proxy"], "http://u:p@proxy:3128");
         assert_eq!(value["proxies"]["no-proxy"], "localhost,10.0.0.0/8");
         assert!(merged.proxy_changed);
-        let preview = preview_lines(&merged).join("\n");
-        assert!(!preview.contains("u:p@"), "credentials must be masked");
-        assert!(preview.contains("http://***@proxy:3128"));
     }
 
     #[test]

@@ -4,7 +4,6 @@ import { LgIcon } from '@lightguard/lightui';
 import type { Server } from '../types';
 import { toSshError } from '../ssh';
 import { toast } from '../ui';
-import { openPermitPanel, permitOf } from '../guard/store';
 import { dockerApi, type DockerVolumeSummary } from './api';
 import { useDockerWrite } from './useDockerAction';
 import DockerActionDialog from './DockerActionDialog.vue';
@@ -19,18 +18,17 @@ const name = ref('');
 
 const action = useDockerWrite(props.server);
 const {
-  preview: actionPreview,
+  modal: actionModal,
   busy: actionBusy,
   progress: actionProgress,
   error: actionError,
   done: actionDone,
-  spent: actionSpent,
-  ask: askAction,
-  confirm: confirmAction,
+  run,
+  askConfirm,
+  confirm,
   close: closeActionState,
 } = action;
 
-const locked = computed(() => permitOf(props.server.id).locked);
 const summary = computed(() => `共 ${rows.value.length} 个数据卷`);
 
 async function load(): Promise<void> {
@@ -47,47 +45,45 @@ async function load(): Promise<void> {
 }
 
 async function askCreate(): Promise<void> {
-  if (locked.value) {
-    openPermitPanel();
-    return;
-  }
+  if (actionBusy.value) return;
   const value = name.value.trim();
   if (!value) {
     error.value = '请输入数据卷名';
     return;
   }
-  await askAction({ kind: 'volume.create', target: value });
-}
-
-async function askRemove(row: DockerVolumeSummary): Promise<void> {
-  if (locked.value) {
-    openPermitPanel();
-    return;
-  }
-  await askAction({ kind: 'volume.remove', target: row.name });
-}
-
-async function askPrune(): Promise<void> {
-  if (locked.value) {
-    openPermitPanel();
-    return;
-  }
-  await askAction({ kind: 'volume.prune', target: '' });
-}
-
-async function confirm(): Promise<void> {
-  const result = await confirmAction();
-  if (result) {
-    toast({ title: '数据卷操作完成', message: result.message, tone: 'success' });
-  }
-}
-
-async function close(): Promise<void> {
-  const hadDone = Boolean(actionDone.value);
-  closeActionState();
-  if (hadDone) {
+  const outcome = await run({ kind: 'volume.create', target: value });
+  if (!outcome) {
+    toast({ title: '无法创建数据卷', message: actionError.value, tone: 'error' });
+  } else if (outcome.result === 'success') {
+    toast({ title: '数据卷已创建', message: outcome.message, tone: 'success' });
     name.value = '';
     await load();
+  } else {
+    toast({ title: '创建失败', message: outcome.message, tone: 'error' });
+  }
+}
+
+function askRemove(row: DockerVolumeSummary): void {
+  if (actionBusy.value) return;
+  askConfirm({ kind: 'volume.remove', target: row.name }, row.name);
+}
+
+function askPrune(): void {
+  if (actionBusy.value) return;
+  askConfirm({ kind: 'volume.prune', target: '' }, '未使用数据卷');
+}
+
+async function confirmAction(): Promise<void> {
+  await confirm();
+}
+
+function close(): void {
+  const finished = actionDone.value;
+  closeActionState();
+  if (finished?.result === 'success') {
+    toast({ title: '数据卷操作完成', message: finished.message, tone: 'success' });
+    name.value = '';
+    void load();
   }
 }
 
@@ -112,8 +108,8 @@ onMounted(load);
         <LgIcon name="database" :size="13" />
         <input v-model="name" type="text" placeholder="新数据卷名称" aria-label="新数据卷名称" />
       </label>
-      <button type="button" class="lgdocker-btn" @click="askCreate()">创建数据卷</button>
-      <button type="button" class="lgdocker-btn" @click="askPrune()">清理未使用</button>
+      <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="askCreate()">创建数据卷</button>
+      <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="askPrune()">清理未使用</button>
     </div>
 
     <div v-if="loading" class="lgdocker-empty">正在读取数据卷…</div>
@@ -145,7 +141,7 @@ onMounted(load);
           <button
             type="button"
             class="lgdocker-btn"
-            :disabled="row.usedBy.length > 0"
+            :disabled="actionBusy || row.usedBy.length > 0"
             @click="askRemove(row)"
           >
             删除
@@ -154,15 +150,14 @@ onMounted(load);
       </article>
     </div>
 
-    <Teleport v-if="actionPreview && dockerRoot" :to="dockerRoot">
+    <Teleport v-if="actionModal && dockerRoot" :to="dockerRoot">
       <DockerActionDialog
-        :preview="actionPreview"
+        :modal="actionModal"
         :busy="actionBusy"
         :progress="actionProgress"
         :error="actionError"
         :done="actionDone"
-        :spent="actionSpent"
-        @confirm="confirm()"
+        @confirm="confirmAction()"
         @close="close()"
       />
     </Teleport>

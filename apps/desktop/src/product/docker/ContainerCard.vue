@@ -4,7 +4,7 @@ import type { DockerContainer } from './api';
 import { containerActions, type ContainerMenuKind } from './actions';
 import { percent, stateLabel, stateTone } from './format';
 
-const props = defineProps<{ row: DockerContainer; active?: boolean }>();
+const props = defineProps<{ row: DockerContainer; active?: boolean; busy?: boolean }>();
 const emit = defineEmits<{
   detail: [row: DockerContainer];
   action: [row: DockerContainer, kind: ContainerMenuKind];
@@ -70,6 +70,7 @@ function memoryLabel(row: DockerContainer): string {
         :class="{ 'is-danger': option.danger }"
         :title="option.label"
         :aria-label="`${option.label} ${row.name || row.shortId}`"
+        :disabled="busy"
         @click.stop="run(option.kind)"
       >
         <LgIcon :name="option.icon" :size="15" />

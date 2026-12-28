@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { watch } from 'vue';
 import { useWriteFlow } from './useWriteFlow';
 import WriteConfirmDialog from './WriteConfirmDialog.vue';
 
@@ -11,41 +11,19 @@ const props = defineProps<{
   kind: 'file' | 'dir';
 }>();
 
-const emit = defineEmits<{
-  close: [];
-  deleted: [];
-  needPermit: [];
-  viewAudit: [];
-}>();
-
-const ack = ref(false);
-const { preview, busy, failure, expired, remaining, runPreview, runExecute, reset } =
-  useWriteFlow(() => props.serverId, 'delete', () => props.path);
-
-const details = computed(() => {
-  const value = preview.value?.details ?? {};
-  return {
-    entries: Number(value.entries ?? 1),
-    bytes: Number(value.bytes ?? 0),
-    truncated: Boolean(value.truncated),
-  };
-});
+const emit = defineEmits<{ close: []; deleted: []; viewAudit: [] }>();
+const { busy, failure, run, reset } = useWriteFlow(() => props.serverId, 'delete');
 
 watch(
   () => props.open,
   (open) => {
-    if (!open) return;
-    ack.value = false;
-    reset();
+    if (open) reset();
   },
 );
 
-async function onPreview() {
-  await runPreview({ path: props.path });
-}
-
-async function onExecute() {
-  if (!(await runExecute())) return;
+async function onDelete() {
+  const result = await run({ path: props.path });
+  if (!result) return;
   emit('deleted');
   emit('close');
 }
@@ -58,29 +36,20 @@ async function onExecute() {
     title="删除"
     :server-name="serverName"
     :target-label="path"
-    :preview="preview"
     :failure="failure"
     :busy="busy"
-    :expired="expired"
-    :remaining="remaining"
-    :irreversible="true"
-    :ack="ack"
-    ack-label="我了解删除后无法恢复"
-    @update:ack="ack = $event"
-    @preview="onPreview"
-    @confirm="onExecute"
+    submit-label="删除"
+    danger
+    @confirm="onDelete"
     @close="emit('close')"
-    @need-permit="emit('needPermit')"
     @view-audit="emit('viewAudit')"
   >
-    <p v-if="preview && details.truncated" class="delete-dialog__note">
-      目录内容超过统计上限，至少 {{ details.entries }} 项。
-    </p>
-    <p v-else-if="preview" class="delete-dialog__note">
-      将删除 {{ details.entries }} 项，共 {{ details.bytes }} 字节。
-    </p>
-    <p v-else class="delete-dialog__note">
-      删除后无法恢复；目录会递归删除，并保留符号链接本身而不跟随。
+    <p class="delete-dialog__note">
+      {{
+        kind === 'dir'
+          ? '将递归删除该文件夹及其全部内容，删除后无法恢复；会保留符号链接本身而不跟随。'
+          : '删除后无法恢复。'
+      }}
     </p>
   </WriteConfirmDialog>
 </template>

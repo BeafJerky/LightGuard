@@ -30,10 +30,6 @@ export const unsupportedBackend: SshBackend = {
   pickDownloadDir: async () => fail(),
   sftpTransferCancel: async () => fail(),
   resetLocalData: async () => fail(),
-  permitStatus: async () => fail(),
-  permitUnlock: async () => fail(),
-  permitLock: async () => fail(),
-  writePreview: async () => fail(),
   writeExecute: async () => fail(),
   writeRollback: async () => fail(),
   pickUploadPaths: async () => fail(),
@@ -51,7 +47,5 @@ export const unsupportedBackend: SshBackend = {
   alertsMute: async () => fail(),
   testNotification: async () => fail(),
   onStatus: () => () => {},
-  onPermit: () => () => {},
-  onWrite: () => () => {},
   onAlertsChanged: () => () => {},
 };

@@ -1,61 +1,55 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../guard/store', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../guard/store')>();
-  return {
-    ...actual,
-    previewWrite: vi.fn(),
-    executePreview: vi.fn(),
-    discardPreview: vi.fn(),
-  };
-});
+vi.mock('../../guard/store', () => ({
+  executeWrite: vi.fn(),
+  guardState: { busy: false, error: '', errorHint: '', errorCode: '' },
+}));
 
-import { executePreview, guardState, previewWrite } from '../../guard/store';
+import { executeWrite, guardState } from '../../guard/store';
 import DeleteDialog from './DeleteDialog.vue';
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  guardState.busy = false;
+  guardState.error = '';
+  guardState.errorHint = '';
+  guardState.errorCode = '';
+});
+
+function mountDialog() {
+  return mount(DeleteDialog, {
+    props: { open: true, serverId: 'srv_1', serverName: 'NAS', path: '/data/tmp', kind: 'dir' },
+    attachTo: document.body,
+    global: { stubs: { teleport: true } },
+  });
+}
+
 describe('DeleteDialog', () => {
-  it('requires the irreversible acknowledgement before executing', async () => {
-    vi.mocked(previewWrite).mockImplementationOnce(async () => {
-      guardState.preview = {
-        previewId: 'p1',
-        kind: 'delete',
-        path: '/data/tmp',
-        operation: '删除',
-        target: '/data/tmp',
-        impact: '将递归删除 /data/tmp，12 项',
-        rollback: '删除不可回退',
-        irreversible: true,
-        expiresAtMs: Date.now() + 60_000,
-        details: { entries: 12, bytes: 34, truncated: false },
-      };
-      guardState.previewServerId = 'srv_1';
-      return guardState.preview;
-    });
-    vi.mocked(executePreview).mockResolvedValueOnce({ auditId: 4, path: '/data/tmp' });
-
-    const wrapper = mount(DeleteDialog, {
-      props: {
-        open: true,
-        serverId: 'srv_1',
-        serverName: 'web-01',
-        path: '/data/tmp',
-        kind: 'dir',
-      },
-      attachTo: document.body,
-      global: { stubs: { teleport: true } },
-    });
-
-    await wrapper.get('[data-action="preview"]').trigger('click');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(wrapper.text()).toContain('12');
-    expect(wrapper.get('[data-action="confirm"]').attributes('disabled')).toBeDefined();
-
-    await wrapper.get('input[aria-label="我了解删除后无法恢复"]').setValue(true);
-    await wrapper.get('[data-action="confirm"]').trigger('click');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(executePreview).toHaveBeenCalled();
+  it('confirms once and deletes directly without a preview step', async () => {
+    vi.mocked(executeWrite).mockResolvedValueOnce({ auditId: 4, path: '/data/tmp' });
+    const wrapper = mountDialog();
+    expect(wrapper.text()).toContain('删除后无法恢复');
+    expect(wrapper.find('[data-action="preview"]').exists()).toBe(false);
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
+    await wrapper.find('[data-action="confirm"]').trigger('click');
+    await Promise.resolve();
+    expect(executeWrite).toHaveBeenCalledWith('srv_1', 'delete', { path: '/data/tmp' }, undefined);
     expect(wrapper.emitted('deleted')).toBeTruthy();
-    wrapper.unmount();
+  });
+
+  it('shows the backend failure message without closing', async () => {
+    vi.mocked(executeWrite).mockImplementationOnce(async () => {
+      guardState.error = '目标已不存在，请刷新后重试';
+      guardState.errorHint = '请检查输入后重试。';
+      guardState.errorCode = 'INVALID_INPUT';
+      return null;
+    });
+    const wrapper = mountDialog();
+    await wrapper.find('[data-action="confirm"]').trigger('click');
+    await Promise.resolve();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain('目标已不存在，请刷新后重试');
+    expect(wrapper.emitted('deleted')).toBeFalsy();
   });
 });

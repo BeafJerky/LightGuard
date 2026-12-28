@@ -225,8 +225,6 @@ export type DesktopBarMode = 'floating' | 'full';
 
 export type DesktopDockMode = 'floating' | 'full';
 
-export type PermitMinutes = 5 | 15 | 30;
-
 export interface ResourceRule {
   enabled: boolean;
   threshold: number;
@@ -279,7 +277,6 @@ export interface AppSettings {
   desktopDock: DesktopDockMode;
   desktopDockAutoHide: boolean;
   autostart: boolean;
-  permit: { defaultMinutes: PermitMinutes };
   alerts: AlertSettings;
   updateSource: string;
   logsSeenAt: number;

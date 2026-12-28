@@ -79,3 +79,10 @@ describe('backup autostart exclusion', () => {
     expect('autostart' in readSettings({})).toBe(false);
   });
 });
+
+describe('backup legacy permit field', () => {
+  it('ignores the old permit setting without error', () => {
+    const settings = readSettings({ permit: { defaultMinutes: 30 } });
+    expect('permit' in settings).toBe(false);
+  });
+});

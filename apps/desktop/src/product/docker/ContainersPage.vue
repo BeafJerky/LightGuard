@@ -4,7 +4,12 @@ import { LgIcon } from '@lightguard/lightui';
 import type { Server } from '../types';
 import { toSshError } from '../ssh';
 import { toast } from '../ui';
-import { dockerApi, type DockerContainer, type DockerContainerDetail } from './api';
+import {
+  dockerApi,
+  type DockerContainer,
+  type DockerContainerDetail,
+  type DockerWriteResult,
+} from './api';
 import type { ContainerMenuKind } from './actions';
 import type { DesktopAppKey } from '../desktop/apps';
 import { requestContainerTerminal } from '../terminal/bus';
@@ -31,14 +36,14 @@ const dockerRoot = inject<Ref<HTMLElement | null>>('lg:docker-root', ref(null));
 
 const action = useDockerWrite(props.server);
 const {
-  preview: actionPreview,
+  modal: actionModal,
   busy: actionBusy,
   progress: actionProgress,
   error: actionError,
   done: actionDone,
-  spent: actionSpent,
-  ask: askAction,
-  confirm: confirmAction,
+  run: runActionWrite,
+  askConfirm,
+  confirm: confirmActionWrite,
   close: closeActionState,
 } = action;
 // 操作成功后重挂详情抽屉，强制读取最新状态。
@@ -87,15 +92,38 @@ async function refreshStats(): Promise<void> {
   }
 }
 
+function reportOutcome(outcome: DockerWriteResult | null): void {
+  if (!outcome) {
+    toast({ title: '无法执行', message: actionError.value, tone: 'error' });
+    return;
+  }
+  if (outcome.result === 'success') {
+    toast({ title: '操作完成', message: outcome.message, tone: 'success' });
+    detailKey.value += 1;
+    void load();
+  } else {
+    toast({ title: '操作失败', message: outcome.message, tone: 'error' });
+  }
+}
+
 async function runAction(row: DockerContainer, kind: ContainerMenuKind): Promise<void> {
   if (kind === 'container.terminal') {
     openContainerTerminal(row);
     return;
   }
-  const ready = await askAction({ kind, target: row.id });
-  if (!ready) {
-    toast({ title: '无法执行', message: actionError.value, tone: 'error' });
+  if (actionBusy.value) return;
+  if (kind === 'container.remove') {
+    const label = row.name
+      ? `${row.name}（${row.shortId || row.id.slice(0, 12)}）`
+      : row.id;
+    askConfirm({ kind, target: row.id }, label);
+    return;
   }
+  reportOutcome(await runActionWrite({ kind, target: row.id }));
+}
+
+async function confirmAction(): Promise<void> {
+  await confirmActionWrite();
 }
 
 function openContainerTerminal(target: {
@@ -134,14 +162,16 @@ function openDetailTerminal(detail: DockerContainerDetail): void {
 }
 
 async function onCreate(payload: Record<string, unknown>): Promise<void> {
+  if (actionBusy.value) return;
   createOpen.value = false;
-  await askAction({ kind: 'container.create', target: '', payload });
+  reportOutcome(await runActionWrite({ kind: 'container.create', target: '', payload }));
 }
 
 function closeAction(): void {
   const finished = actionDone.value;
   closeActionState();
   if (finished?.result === 'success') {
+    toast({ title: '操作完成', message: finished.message, tone: 'success' });
     detailKey.value += 1;
     void load();
   }
@@ -215,6 +245,7 @@ onMounted(load);
         :key="row.id"
         :row="row"
         :active="selected?.id === row.id"
+        :busy="actionBusy"
         @detail="selected = $event"
         @action="runAction"
       />
@@ -239,14 +270,13 @@ onMounted(load);
       />
     </Teleport>
 
-    <Teleport v-if="actionPreview && dockerRoot" :to="dockerRoot">
+    <Teleport v-if="actionModal && dockerRoot" :to="dockerRoot">
       <DockerActionDialog
-        :preview="actionPreview"
+        :modal="actionModal"
         :busy="actionBusy"
         :progress="actionProgress"
         :error="actionError"
         :done="actionDone"
-        :spent="actionSpent"
         @confirm="confirmAction()"
         @close="closeAction"
       />

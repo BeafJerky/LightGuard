@@ -110,7 +110,7 @@ onMounted(loadImages);
         <button type="button" class="lgdocker-btn" @click="emit('close')">取消</button>
         <button type="button" class="lgdocker-btn is-primary" :disabled="loading" @click="submit()">
           <LgIcon name="play" :size="13" />
-          预览并创建
+          创建
         </button>
       </footer>
     </section>

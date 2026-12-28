@@ -348,7 +348,7 @@ pub fn run() {
             app.manage(db_state);
 
             let alerts = alerts::AlertService::new(database, Some(app.handle().clone()));
-            let guard = guard::GuardService::new(Some(app.handle().clone()));
+            let guard = guard::GuardService::new();
             app.manage(alerts.clone());
             app.manage(guard.clone());
             app.manage(ssh::state::AppState::new(config_dir, alerts.clone(), guard));
@@ -428,10 +428,6 @@ pub fn run() {
             ssh::sftp::commands::sftp_transfer_cancel,
             db::commands::db_load,
             db::commands::db_write,
-            guard::commands::permit_status,
-            guard::commands::permit_unlock,
-            guard::commands::permit_lock,
-            guard::commands::write_preview,
             guard::commands::write_execute,
             guard::commands::write_rollback,
             guard::commands::audit_list,
@@ -453,12 +449,10 @@ pub fn run() {
             docker::commands::docker_volumes,
             docker::commands::docker_registry_search,
             docker::commands::docker_registry_tags,
-            docker::commands::docker_write_preview,
             docker::commands::docker_write_execute,
             docker::commands::docker_write_cancel,
             docker::commands::docker_sudo_status,
             docker::commands::docker_registry_config,
-            docker::commands::docker_system_preview,
             docker::commands::docker_system_execute,
             docker::commands::docker_container_terminal_open,
             docker::commands::docker_container_logs,

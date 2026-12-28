@@ -228,47 +228,13 @@ export interface DownloadToInput extends DownloadInput {
   targetDir: string;
 }
 
-export interface PermitStatus {
-  serverId: string;
-  locked: boolean;
-  minutes: number;
-  expiresAtMs: number;
-  writeActive: boolean;
-}
-
-// 后端 `ssh://permit` 直接序列化完整的 `PermitStatus`，所以事件里也带 `writeActive`。
-export interface PermitEvent {
-  serverId: string;
-  locked: boolean;
-  minutes: number;
-  expiresAtMs: number;
-  writeActive: boolean;
-}
-
-export interface WriteEvent {
-  serverId: string;
-  active: boolean;
-}
-
 export type WriteKind = 'mkdir' | 'upload' | 'upload-dir' | 'rename' | 'delete' | 'chmod';
 
-export interface WritePreviewInput {
+export interface WriteExecuteInput {
   serverId: string;
   kind: WriteKind;
   payload: Record<string, unknown>;
-}
-
-export interface WritePreview {
-  previewId: string;
-  kind: WriteKind;
-  path: string;
-  operation: string;
-  target: string;
-  impact: string;
-  rollback: string;
-  irreversible: boolean;
-  expiresAtMs: number;
-  details: Record<string, unknown>;
+  transferId?: string;
 }
 
 export interface WriteResult {
@@ -427,10 +393,7 @@ export type CommandErrorCode =
   | 'FILE_TOO_LARGE'
   | 'FILE_BINARY'
   | 'TRANSFER_FAILED'
-  | 'PERMIT_REQUIRED'
   | 'WRITE_BUSY'
-  | 'PREVIEW_EXPIRED'
-  | 'PREVIEW_FAILED'
   | 'WRITE_FAILED'
   | 'DB_UNAVAILABLE'
   | 'DOCKER_UNAVAILABLE'
@@ -480,10 +443,7 @@ const CODES = new Set<string>([
   'FILE_TOO_LARGE',
   'FILE_BINARY',
   'TRANSFER_FAILED',
-  'PERMIT_REQUIRED',
   'WRITE_BUSY',
-  'PREVIEW_EXPIRED',
-  'PREVIEW_FAILED',
   'WRITE_FAILED',
   'DB_UNAVAILABLE',
   'DOCKER_UNAVAILABLE',
@@ -552,11 +512,7 @@ export interface SshBackend {
   pickDownloadDir(): Promise<string | null>;
   sftpTransferCancel(transferId: string): Promise<void>;
   resetLocalData(): Promise<void>;
-  permitStatus(serverId: string): Promise<PermitStatus>;
-  permitUnlock(serverId: string, minutes: number): Promise<PermitStatus>;
-  permitLock(serverId: string): Promise<PermitStatus>;
-  writePreview(input: WritePreviewInput): Promise<WritePreview>;
-  writeExecute(previewId: string, onEvent?: Channel<WriteProgress>): Promise<WriteResult>;
+  writeExecute(input: WriteExecuteInput, onEvent?: Channel<WriteProgress>): Promise<WriteResult>;
   writeRollback(auditId: number): Promise<WriteResult>;
   pickUploadPaths(): Promise<UploadSource[]>;
   classifyDragPaths(paths: string[]): Promise<DragUploadItem[]>;
@@ -573,7 +529,5 @@ export interface SshBackend {
   alertsMute(serverId: string, ruleId: string | null, untilMs: number): Promise<void>;
   testNotification(): Promise<boolean>;
   onStatus(handler: (event: StatusEvent) => void): () => void;
-  onPermit(handler: (event: PermitEvent) => void): () => void;
-  onWrite(handler: (event: WriteEvent) => void): () => void;
   onAlertsChanged(handler: (event: AlertsChangedEvent) => void): () => void;
 }

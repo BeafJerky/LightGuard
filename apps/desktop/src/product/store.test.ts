@@ -338,14 +338,13 @@ describe('desktop chrome auto hide', () => {
   });
 });
 
-describe('permit and alert settings', () => {
+describe('alert settings', () => {
   it('normalizes nested values from persisted state', async () => {
     window.localStorage.setItem(
       STORE_KEY,
       JSON.stringify({
         version: 2,
         settings: {
-          permit: { defaultMinutes: 30 },
           alerts: { rules: { cpu: { threshold: 500 } } },
         },
         servers: [],
@@ -353,9 +352,22 @@ describe('permit and alert settings', () => {
       }),
     );
     const store = await loadStore();
-    expect(store.state.settings.permit.defaultMinutes).toBe(30);
     expect(store.state.settings.alerts.rules.cpu.threshold).toBe(100);
     expect(store.state.settings.alerts.rules.memory.threshold).toBe(90);
+  });
+
+  it('ignores the legacy permit field on load', async () => {
+    window.localStorage.setItem(
+      STORE_KEY,
+      JSON.stringify({
+        version: 2,
+        settings: { permit: { defaultMinutes: 30 } },
+        servers: [],
+        logs: [],
+      }),
+    );
+    const store = await loadStore();
+    expect('permit' in store.state.settings).toBe(false);
   });
 });
 

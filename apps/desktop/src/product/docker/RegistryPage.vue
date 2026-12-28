@@ -55,14 +55,12 @@ const loginForm = reactive({ registry: 'docker.io', username: '', password: '' }
 
 const action = useDockerWrite(props.server);
 const {
-  preview: actionPreview,
+  modal: actionModal,
   busy: actionBusy,
   progress: actionProgress,
   error: actionError,
   done: actionDone,
-  spent: actionSpent,
-  ask: askAction,
-  confirm: confirmAction,
+  runInModal,
   close: closeActionState,
 } = action;
 
@@ -272,11 +270,11 @@ function closePull(): void {
 }
 
 async function startPull(): Promise<void> {
+  if (actionBusy.value) return;
   if (!pullName.value) return;
   const reference = pullRef.value;
   pullOpen.value = false;
-  const ready = await askAction({ kind: 'image.pull', target: reference });
-  if (!ready) toast({ title: '无法拉取镜像', message: actionError.value, tone: 'error' });
+  await runInModal({ kind: 'image.pull', target: reference }, reference);
 }
 
 async function cancelPull(): Promise<void> {
@@ -570,15 +568,13 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
 
     <Teleport v-if="dockerRoot" :to="dockerRoot">
       <DockerActionDialog
-        v-if="actionPreview"
-        :preview="actionPreview"
+        v-if="actionModal"
+        :modal="actionModal"
         :busy="actionBusy"
         :progress="actionProgress"
         :error="actionError"
         :done="actionDone"
-        :spent="actionSpent"
         cancellable
-        @confirm="confirmAction()"
         @stop="cancelPull()"
         @close="closeAction"
       />
@@ -666,12 +662,12 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
               </div>
             </div>
             <p class="lgdocker-muted">
-              拉取属于写操作，需要先解锁当前服务器；取消后已下载的层会保留。
+              拉取会直接执行并记录审计；取消后已下载的层会保留。
             </p>
           </div>
           <footer class="lgdocker-modal__foot">
             <button type="button" class="lgdocker-btn" @click="closePull">取消</button>
-            <button type="submit" class="lgdocker-btn is-primary">检查并拉取</button>
+            <button type="submit" class="lgdocker-btn is-primary" :disabled="actionBusy">检查并拉取</button>
           </footer>
         </form>
       </div>
@@ -712,7 +708,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
             <p v-if="loginError" class="lgdocker-error">{{ loginError }}</p>
             <p class="lgdocker-muted">
               凭据只经加密通道传给服务器上的 docker login，LightGuard 不保存密码；
-              服务器只会保留 Docker 自己的配置。写操作仍需先解锁。
+              服务器只会保留 Docker 自己的配置。写操作会直接执行并记录审计。
             </p>
           </div>
           <footer class="lgdocker-modal__foot">

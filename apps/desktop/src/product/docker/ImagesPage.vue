@@ -5,6 +5,7 @@ import type { Server } from '../types';
 import { toSshError } from '../ssh';
 import { dismissToast, toast } from '../ui';
 import { dockerApi, type DockerImage } from './api';
+import { writeTitle } from './actions';
 import { dockerTime } from './format';
 import { filterImages, imageReference, tagSummary } from './images';
 import { permissionHint } from './status';
@@ -29,14 +30,14 @@ const buildOpen = ref(false);
 
 const action = useDockerWrite(props.server);
 const {
-  preview: actionPreview,
+  modal: actionModal,
   busy: actionBusy,
   progress: actionProgress,
   error: actionError,
   done: actionDone,
-  spent: actionSpent,
-  ask: askAction,
-  confirm: confirmAction,
+  runInModal,
+  askConfirm,
+  confirm,
   close: closeActionState,
 } = action;
 
@@ -63,38 +64,41 @@ async function load(): Promise<void> {
   }
 }
 
-async function removeImage(image: DockerImage): Promise<void> {
-  if (image.containers > 0) return;
+function removeImage(image: DockerImage): void {
+  if (actionBusy.value) return;
   menuFor.value = '';
-  const ready = await askAction({ kind: 'image.remove', target: imageReference(image) });
-  if (!ready) toast({ title: '无法删除镜像', message: actionError.value, tone: 'error' });
+  askConfirm({ kind: 'image.remove', target: imageReference(image) }, imageReference(image));
 }
 
 async function pushImage(image: DockerImage): Promise<void> {
+  if (actionBusy.value) return;
   if (image.dangling || image.tags.length === 0) return;
   menuFor.value = '';
-  const ready = await askAction({ kind: 'image.push', target: imageReference(image) });
-  if (!ready) toast({ title: '无法推送镜像', message: actionError.value, tone: 'error' });
+  await runInModal({ kind: 'image.push', target: imageReference(image) }, imageReference(image));
 }
 
 async function importImage(): Promise<void> {
+  if (actionBusy.value) return;
   try {
     const path = await dockerApi.pickArchive();
     if (!path) return;
-    const ready = await askAction({ kind: 'image.import', target: path });
-    if (!ready) toast({ title: '无法导入镜像', message: actionError.value, tone: 'error' });
+    if (actionBusy.value) return;
+    await runInModal(
+      { kind: 'image.import', target: path },
+      path.split(/[\\/]/).pop() || path,
+    );
   } catch (caught) {
     toast({ title: '无法选择归档', message: toSshError(caught).message, tone: 'error' });
   }
 }
 
 async function pruneDangling(): Promise<void> {
+  if (actionBusy.value) return;
   if (dangling.value === 0) {
     toast({ title: '没有悬空镜像', tone: 'info' });
     return;
   }
-  const ready = await askAction({ kind: 'image.prune', target: '' });
-  if (!ready) toast({ title: '无法清理镜像', message: actionError.value, tone: 'error' });
+  askConfirm({ kind: 'image.prune', target: '' }, '悬空镜像');
 }
 
 async function exportImage(image: DockerImage): Promise<void> {
@@ -164,33 +168,32 @@ async function buildImage(payload: {
   tag: string;
   dockerfile: string;
 }): Promise<void> {
+  if (actionBusy.value) return;
   buildOpen.value = false;
-  const ready = await askAction({
-    kind: 'image.build',
-    target: payload.tag,
-    payload: { contextPath: payload.contextPath, dockerfile: payload.dockerfile },
-  });
-  if (!ready) toast({ title: '无法构建镜像', message: actionError.value, tone: 'error' });
+  await runInModal(
+    {
+      kind: 'image.build',
+      target: payload.tag,
+      payload: { contextPath: payload.contextPath, dockerfile: payload.dockerfile },
+    },
+    payload.tag,
+  );
+}
+
+async function confirmAction(): Promise<void> {
+  await confirm();
 }
 
 function closeAction(): void {
   const finished = actionDone.value;
-  const kind = actionPreview.value?.kind ?? '';
+  const kind = actionModal.value?.kind ?? '';
   closeActionState();
   if (finished?.result === 'success') {
-    const title =
-      kind === 'image.build'
-        ? '镜像构建完成'
-        : kind === 'image.import'
-          ? '镜像已导入'
-          : kind === 'image.push'
-            ? '镜像已推送'
-            : kind === 'image.prune'
-              ? '悬空镜像已清理'
-              : kind === 'image.remove'
-                ? '镜像已删除'
-                : '操作完成';
-    toast({ title, message: finished.target, tone: 'success' });
+    toast({
+      title: writeTitle(kind),
+      message: finished.target ? `${finished.message} · ${finished.target}` : finished.message,
+      tone: 'success',
+    });
     void load();
   }
 }
@@ -231,18 +234,18 @@ onBeforeUnmount(() => {
         <p>{{ summary }}</p>
       </div>
       <div class="lgdocker-pagehead__actions">
-        <button type="button" class="lgdocker-btn" :disabled="loading" @click="importImage()">
+        <button type="button" class="lgdocker-btn" :disabled="actionBusy || loading" @click="importImage()">
           <LgIcon name="download" :size="13" />
           导入
         </button>
-        <button type="button" class="lgdocker-btn" :disabled="loading" @click="buildOpen = true">
+        <button type="button" class="lgdocker-btn" :disabled="actionBusy || loading" @click="buildOpen = true">
           <LgIcon name="layers" :size="13" />
           构建
         </button>
         <button
           type="button"
           class="lgdocker-btn"
-          :disabled="loading || dangling === 0"
+          :disabled="actionBusy || loading || dangling === 0"
           :title="dangling === 0 ? '没有悬空镜像' : '删除未打标签且没有容器引用的镜像'"
           @click="pruneDangling()"
         >
@@ -313,7 +316,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               role="menuitem"
-              :disabled="image.dangling || image.tags.length === 0"
+              :disabled="actionBusy || image.dangling || image.tags.length === 0"
               @click.stop="pushImage(image)"
             >
               推送镜像
@@ -332,7 +335,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               role="menuitem"
-              :disabled="image.containers > 0"
+              :disabled="actionBusy || image.containers > 0"
               :title="image.containers > 0 ? '正在被容器使用' : '删除镜像'"
               @click.stop="removeImage(image)"
             >
@@ -345,14 +348,13 @@ onBeforeUnmount(() => {
 
     <footer v-if="!loading && !error" class="lgdocker-listfoot">{{ summary }}</footer>
 
-    <Teleport v-if="actionPreview && dockerRoot" :to="dockerRoot">
+    <Teleport v-if="actionModal && dockerRoot" :to="dockerRoot">
       <DockerActionDialog
-        :preview="actionPreview"
+        :modal="actionModal"
         :busy="actionBusy"
         :progress="actionProgress"
         :error="actionError"
         :done="actionDone"
-        :spent="actionSpent"
         @confirm="confirmAction()"
         @close="closeAction"
       />

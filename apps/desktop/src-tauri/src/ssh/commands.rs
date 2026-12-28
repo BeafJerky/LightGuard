@@ -121,9 +121,8 @@ pub async fn ssh_disconnect(
     let removed = state.sessions.lock().await.remove(&server_id);
     super::sftp::client::drop_for_server(state.inner(), &server_id).await;
     close_server_terminals(state.inner(), &server_id).await;
-    // 显式断开：立刻停掉采样与登录监控（不进入离线宽限），并让许可与预览失效。
+    // 显式断开：立刻停掉采样与登录监控（不进入离线宽限）。
     state.alerts.on_explicit_disconnect(&server_id);
-    guard.clear_server(&server_id);
     state.docker.clear_server(&server_id);
     if let Some(session) = removed {
         let entry = session.lock().await;
@@ -377,7 +376,6 @@ pub async fn ssh_terminal_close(
 pub async fn ssh_reset_local_data(
     state: State<'_, Arc<AppState>>,
     alerts: State<'_, Arc<AlertService>>,
-    guard: State<'_, Arc<GuardService>>,
 ) -> Result<(), SshError> {
     let sessions = {
         let mut locked = state.sessions.lock().await;
@@ -403,10 +401,9 @@ pub async fn ssh_reset_local_data(
 
     super::sftp::client::clear_all(state.inner()).await;
 
-    // 清空本地数据等于取消所有授权：告警与写许可都必须归零，清理后不能还留着
-    // 有效许可或一次性预览。放在删文件之前，确保即使删文件失败也不会留下授权。
+    // 清空本地数据时把告警与系统授权状态归零。放在删文件之前，确保即使删文件
+    // 失败也不会留下旧授权。
     alerts.reset();
-    guard.clear_all();
     state.docker.clear_all();
 
     CredentialStore::from_config(&state.config_dir).clear()?;
@@ -479,8 +476,7 @@ async fn replace_session(
     tokio::spawn(async move {
         cleanup_pending_parts(&cleanup_state, &cleanup_server).await;
     });
-    // 新连接：上一轮遗留的许可与预览一律作废，然后开始采样与登录监控。
-    state.guard.clear_server(server_id);
+    // 新连接：上一轮遗留的系统授权状态作废，然后开始采样与登录监控。
     state.docker.clear_server(server_id);
     state.alerts.start(server_id.to_string(), handle, elevated);
 }
@@ -515,10 +511,9 @@ fn watch_session(
             if current {
                 super::sftp::client::drop_for_server(&state, &server_id).await;
                 close_server_terminals(&state, &server_id).await;
-                // 被动断线：停止采样与登录监控，按设置进入离线宽限；许可立刻失效。
+                // 被动断线：停止采样与登录监控，按设置进入离线宽限。
                 // 正在跑的写操作不在这里中止——它拿着自己的写锁，结束后自行释放。
                 state.alerts.on_session_closed(&server_id);
-                state.guard.clear_server(&server_id);
                 state.docker.clear_server(&server_id);
                 let _ = app.emit(
                     "ssh://status",

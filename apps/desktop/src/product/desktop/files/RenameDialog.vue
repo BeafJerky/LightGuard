@@ -15,19 +15,11 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   renamed: [path: string];
-  needPermit: [];
   viewAudit: [];
 }>();
 
 const name = ref(props.currentName);
-const parent = props.path.slice(0, props.path.lastIndexOf('/')) || '/';
-const targetPath = () =>
-  parent === '/' ? `/${name.value.trim()}` : `${parent}/${name.value.trim()}`;
-// 后端预览的 target 是「旧 → 新」的展示串，匹配时必须用同一形状。
-const expectedTarget = () => `${props.path} → ${targetPath()}`;
-
-const { preview, busy, failure, expired, remaining, runPreview, runExecute, reset } =
-  useWriteFlow(() => props.serverId, 'rename', expectedTarget);
+const { busy, failure, run, reset } = useWriteFlow(() => props.serverId, 'rename');
 
 watch(
   () => props.open,
@@ -38,12 +30,8 @@ watch(
   },
 );
 
-async function onPreview() {
-  await runPreview({ path: props.path, newName: name.value.trim() });
-}
-
-async function onExecute() {
-  const result = await runExecute();
+async function onSubmit() {
+  const result = await run({ path: props.path, newName: name.value.trim() });
   if (!result) return;
   emit('renamed', result.path);
   emit('close');
@@ -57,15 +45,11 @@ async function onExecute() {
     title="重命名"
     :server-name="serverName"
     :target-label="path"
-    :preview="preview"
     :failure="failure"
     :busy="busy"
-    :expired="expired"
-    :remaining="remaining"
-    @preview="onPreview"
-    @confirm="onExecute"
+    submit-label="重命名"
+    @confirm="onSubmit"
     @close="emit('close')"
-    @need-permit="emit('needPermit')"
     @view-audit="emit('viewAudit')"
   >
     <label class="rename-dialog__field">
@@ -74,7 +58,7 @@ async function onExecute() {
         v-model:value="name"
         :input-props="{ 'aria-label': '新名称', autocomplete: 'off', spellcheck: false }"
         :maxlength="255"
-        @keydown.enter="onPreview"
+        @keydown.enter="onSubmit"
       />
     </label>
     <p class="rename-dialog__note">名称不能包含 / \、NUL 或控制字符，且不能使用 . 或 ..。</p>

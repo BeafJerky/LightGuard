@@ -12,13 +12,15 @@ const mocks = vi.hoisted(() => ({
   images: vi.fn(),
   registryConfig: vi.fn(),
   registrySearch: vi.fn(),
-  writePreview: vi.fn(),
   writeExecute: vi.fn(),
   writeCancel: vi.fn(),
-  systemPreview: vi.fn(),
   systemExecute: vi.fn(),
   sudoStatus: vi.fn(),
   openContainerTerminal: vi.fn(),
+}));
+
+const ui = vi.hoisted(() => ({
+  toast: vi.fn(),
 }));
 
 // 组件与 hook 都在模块作用域取 dockerApi：这里整体替换成假实现。
@@ -29,6 +31,10 @@ vi.mock('./api', () => ({
 vi.mock('../ssh', () => ({
   ssh: {},
   toSshError: (error: unknown) => error,
+}));
+
+vi.mock('../ui', () => ({
+  toast: ui.toast,
 }));
 
 import type { RegistryConfig } from './api';
@@ -66,18 +72,18 @@ function mountSettings(mode: 'mirrors' | 'proxy' = 'mirrors') {
   });
 }
 
-function previewResult() {
+function writeResult(patch: Record<string, unknown> = {}) {
   return {
-    previewId: 'p1',
-    kind: 'daemon.update',
-    operation: '更新 daemon.json',
-    target: '/etc/docker/daemon.json',
-    impact: '将重启 Docker',
-    rollback: '失败自动恢复',
-    irreversible: true,
-    expiresAtMs: Date.now() + 300_000,
-    details: [],
+    auditId: 11,
+    target: 'daemon.json',
+    result: 'success',
+    message: '已更新 daemon.json',
+    ...patch,
   };
+}
+
+function findButton(wrapper: ReturnType<typeof mountSettings>, text: string) {
+  return wrapper.findAll('button').find((button) => button.text() === text);
 }
 
 beforeEach(() => {
@@ -90,7 +96,7 @@ afterEach(() => {
 });
 
 describe('registry settings', () => {
-  it('rejects a non-http mirror before asking for a preview', async () => {
+  it('rejects a non-http mirror before executing', async () => {
     mocks.registryConfig.mockResolvedValueOnce(config());
     const wrapper = mountSettings();
     await flushPromises();
@@ -99,14 +105,14 @@ describe('registry settings', () => {
     await wrapper.get('.lgdocker-modal__foot .is-primary').trigger('click');
     await flushPromises();
 
-    expect(mocks.systemPreview).not.toHaveBeenCalled();
+    expect(mocks.systemExecute).not.toHaveBeenCalled();
     expect(wrapper.get('.lgdocker-field-error').text()).toContain('必须是 http:// 或 https:// URL');
     wrapper.unmount();
   });
 
   it('keeps the typed mirrors and re-reads the config when daemon.json turned invalid', async () => {
     mocks.registryConfig.mockResolvedValueOnce(config()).mockResolvedValueOnce(config());
-    mocks.systemPreview.mockRejectedValueOnce({
+    mocks.systemExecute.mockRejectedValueOnce({
       code: 'DAEMON_INVALID',
       message: 'daemon.json 解析失败',
       hint: '',
@@ -124,8 +130,14 @@ describe('registry settings', () => {
     await wrapper.get('.lgdocker-modal__foot .is-primary').trigger('click');
     await flushPromises();
 
-    // DAEMON_INVALID 的固定回归路径：多读一次配置，但用户输入不能被覆盖。
-    expect(mocks.systemPreview).toHaveBeenCalledTimes(1);
+    expect(mocks.systemExecute).toHaveBeenCalledTimes(1);
+    // 失败原因展示在进度弹窗里，关闭弹窗后才走固定回归路径：多读一次配置，但不覆盖用户输入。
+    expect(wrapper.text()).toContain('daemon.json 解析失败');
+    const close = findButton(wrapper, '关闭');
+    expect(close).toBeTruthy();
+    await close!.trigger('click');
+    await flushPromises();
+
     expect(mocks.registryConfig).toHaveBeenCalledTimes(2);
     expect(mocks.registryConfig).toHaveBeenLastCalledWith('srv_1');
     const after = wrapper.get('input[aria-label="加速源地址"]');
@@ -134,9 +146,9 @@ describe('registry settings', () => {
     wrapper.unmount();
   });
 
-  it('adds a mirror row and sends the ordered list', async () => {
+  it('adds a mirror row and sends the ordered list directly', async () => {
     mocks.registryConfig.mockResolvedValueOnce(config());
-    mocks.systemPreview.mockResolvedValueOnce(previewResult());
+    mocks.systemExecute.mockResolvedValueOnce(writeResult());
     const wrapper = mountSettings();
     await flushPromises();
 
@@ -148,7 +160,7 @@ describe('registry settings', () => {
     await wrapper.get('.lgdocker-modal__foot .is-primary').trigger('click');
     await flushPromises();
 
-    expect(mocks.systemPreview).toHaveBeenCalledWith(
+    expect(mocks.systemExecute).toHaveBeenCalledWith(
       'srv_1',
       {
         kind: 'daemon.update',
@@ -157,13 +169,14 @@ describe('registry settings', () => {
         },
       },
       undefined,
+      expect.any(Function),
     );
     wrapper.unmount();
   });
 
   it('encodes proxy credentials into the daemon payload', async () => {
     mocks.registryConfig.mockResolvedValueOnce(config());
-    mocks.systemPreview.mockResolvedValueOnce(previewResult());
+    mocks.systemExecute.mockResolvedValueOnce(writeResult());
     const wrapper = mountSettings('proxy');
     await flushPromises();
 
@@ -175,7 +188,7 @@ describe('registry settings', () => {
     await wrapper.get('.lgdocker-modal__foot .is-primary').trigger('click');
     await flushPromises();
 
-    expect(mocks.systemPreview).toHaveBeenCalledWith(
+    expect(mocks.systemExecute).toHaveBeenCalledWith(
       'srv_1',
       {
         kind: 'daemon.update',
@@ -186,15 +199,16 @@ describe('registry settings', () => {
         },
       },
       undefined,
+      expect.any(Function),
     );
     wrapper.unmount();
   });
 
-  it('locks save and close while the preview request is in flight', async () => {
+  it('locks save and close while the execute request is in flight', async () => {
     let release: (value: unknown) => void = () => {};
     mocks.registryConfig.mockResolvedValueOnce(config());
-    // 预览请求挂起：模拟需要 sudo 读取 daemon.json 时的数秒等待。
-    mocks.systemPreview.mockReturnValue(
+    // 执行请求挂起：模拟需要 sudo 读取 daemon.json 时的数秒等待。
+    mocks.systemExecute.mockReturnValue(
       new Promise((resolve) => {
         release = resolve;
       }),
@@ -207,21 +221,84 @@ describe('registry settings', () => {
     await flushPromises();
     // 重新查询：状态变化后 Vue 可能替换按钮节点，旧 wrapper 会读到陈旧文本。
     const save = wrapper.get('.lgdocker-modal__foot .is-primary');
-    expect(mocks.systemPreview).toHaveBeenCalledTimes(1);
-    expect(save.text()).toContain('正在生成预览');
+    expect(mocks.systemExecute).toHaveBeenCalledTimes(1);
+    expect(save.text()).toContain('处理中');
     expect(save.attributes('disabled')).toBeDefined();
 
-    // 请求在飞时连点保存、点取消都不应产生第二个预览，也不应关闭面板。
+    // 请求在飞时连点保存、点取消都不应产生第二次执行，也不应关闭面板。
     await save.trigger('click');
     await wrapper.get('.lgdocker-modal__foot button').trigger('click');
     await flushPromises();
-    expect(mocks.systemPreview).toHaveBeenCalledTimes(1);
+    expect(mocks.systemExecute).toHaveBeenCalledTimes(1);
     expect(wrapper.emitted('close')).toBeUndefined();
 
-    release(previewResult());
+    release(writeResult());
     await flushPromises();
-    // 请求结束后按钮解锁，预览弹窗接管后续确认。
+    // 请求结束后按钮恢复可用，进度弹窗接管后续结果展示。
     expect(wrapper.get('.lgdocker-modal__foot .is-primary').text()).toBe('保存并重启 Docker');
+    wrapper.unmount();
+  });
+
+  it('opens the sudo dialog when system execution requires authorization', async () => {
+    mocks.registryConfig.mockResolvedValueOnce(config());
+    mocks.systemExecute.mockRejectedValueOnce({
+      code: 'SUDO_REQUIRED',
+      message: '需要 sudo 密码',
+      hint: '',
+    });
+    const wrapper = mountSettings();
+    await flushPromises();
+
+    await wrapper.get('.lgdocker-modal__foot .is-primary').trigger('click');
+    await flushPromises();
+
+    expect(mocks.systemExecute).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('input[aria-label="sudo 密码"]').exists()).toBe(true);
+    expect(wrapper.emitted('applied')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('submits the sudo password and emits applied after success', async () => {
+    mocks.registryConfig.mockResolvedValueOnce(config());
+    mocks.systemExecute
+      .mockRejectedValueOnce({ code: 'SUDO_REQUIRED', message: '需要 sudo 密码', hint: '' })
+      .mockResolvedValueOnce(writeResult());
+    const wrapper = mountSettings();
+    await flushPromises();
+
+    await wrapper.get('.lgdocker-modal__foot .is-primary').trigger('click');
+    await flushPromises();
+    await wrapper.get('input[aria-label="sudo 密码"]').setValue('secret');
+    const authorize = findButton(wrapper, '授权并继续');
+    expect(authorize).toBeTruthy();
+    await authorize!.trigger('click');
+    await flushPromises();
+
+    expect(mocks.systemExecute).toHaveBeenLastCalledWith(
+      'srv_1',
+      {
+        kind: 'daemon.update',
+        payload: { mirrors: ['https://docker.mirrors.ustc.edu.cn'] },
+      },
+      'secret',
+      expect.any(Function),
+    );
+    expect(wrapper.text()).toContain('已更新 daemon.json');
+    expect(ui.toast).not.toHaveBeenCalled();
+    expect(wrapper.emitted('applied')).toBeUndefined();
+
+    const done = findButton(wrapper, '完成');
+    expect(done).toBeTruthy();
+    await done!.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.emitted('applied')).toHaveLength(1);
+    expect(ui.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: '已应用并重启 Docker',
+        tone: 'success',
+      }),
+    );
     wrapper.unmount();
   });
 });

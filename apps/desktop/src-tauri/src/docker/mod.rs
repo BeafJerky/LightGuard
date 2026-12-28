@@ -1,4 +1,4 @@
-//! Docker 管理：只读采集、受护栏保护的写操作、系统级授权与容器终端。
+//! Docker 管理：只读采集、直接执行的写操作与审计、系统级授权与容器终端。
 
 pub mod capability;
 pub mod commands;

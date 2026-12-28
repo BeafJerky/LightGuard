@@ -64,6 +64,15 @@ export function auditOpLabel(op: string): string {
   return OP_LABELS[op] ?? op;
 }
 
+const SOURCE_LABELS: Record<string, string> = {
+  direct: '界面操作',
+  system: '系统授权',
+};
+
+export function auditSourceLabel(source: string): string {
+  return SOURCE_LABELS[source] ?? source;
+}
+
 const SHORT_SUFFIX = /（[0-9a-f]{12}）$/;
 
 export function auditParamsSummary(params: string): string {

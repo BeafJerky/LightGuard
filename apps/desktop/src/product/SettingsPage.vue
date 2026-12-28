@@ -22,7 +22,6 @@ import {
 } from './updater/source';
 import RenderSettingsPanel from '../render/RenderSettingsPanel.vue';
 import AlertRulesEditor from './alerts/AlertRulesEditor.vue';
-import { PERMIT_OPTIONS } from './alerts/settings';
 import { setAutostart } from './desktop/autostart';
 import { APP_BUILD, APP_VERSION } from './data';
 import {
@@ -279,17 +278,6 @@ function toggleSetting(key: 'hostKey' | 'clipboardClear' | 'notifyFailure' | 'no
     notifyThreshold: '资源阈值提醒',
   }[key];
   toast({ title: `${title}${value ? '已开启' : '已关闭'}`, tone: value ? 'success' : 'info' });
-}
-
-function setPermitMinutes(value: number) {
-  if (value !== 5 && value !== 15 && value !== 30) return;
-  updateSettings({ permit: { defaultMinutes: value } });
-  toast({
-    title: '默认许可时长已更新',
-    message: `解锁后 ${value} 分钟自动上锁`,
-    tone: 'info',
-    duration: 2200,
-  });
 }
 
 const sourceOptions = [
@@ -845,51 +833,6 @@ async function onReset() {
           </div>
         </div>
       </LgSurface>
-
-      <LgSurface tone="solid" padding="lg" class="settings-card settings-card--wide">
-        <header class="settings-card__head">
-          <span class="settings-card__icon"><LgIcon name="shield" :size="17" /></span>
-          <div class="settings-card__title">
-            <h2>运维许可</h2>
-            <p>写操作在许可有效期内才可执行</p>
-          </div>
-          <LgTag size="small" :bordered="false" type="warning">仅内存</LgTag>
-        </header>
-
-        <div class="setting-row">
-          <div class="setting-text">
-            <strong>默认解锁时长</strong>
-            <span>连接条解锁后，到期自动重新上锁；只影响之后发起的解锁</span>
-          </div>
-          <div class="settings-segment" role="group" aria-label="默认解锁时长">
-            <button
-              v-for="value in PERMIT_OPTIONS"
-              :key="value"
-              type="button"
-              :class="{ 'is-active': state.settings.permit.defaultMinutes === value }"
-              :aria-pressed="state.settings.permit.defaultMinutes === value"
-              @click="setPermitMinutes(value)"
-            >
-              {{ value }} 分钟
-            </button>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-text">
-            <strong>终端命令不受约束</strong>
-            <span>许可只拦截 LightGuard 发起的写操作；SSH 终端里输入的命令照常执行。</span>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-text">
-            <strong>审计保留</strong>
-            <span>最近 30 天或 500 条（先到者为准），不支持单独删除</span>
-          </div>
-          <LgTag size="small" :bordered="false" type="info">只读</LgTag>
-        </div>
-      </LgSurface>
     </section>
 
     <section
@@ -1038,6 +981,17 @@ async function onReset() {
           <div><dt>形态</dt><dd>Web 控制台 + 桌面客户端</dd></div>
           <div><dt>数据</dt><dd>桌面端经 SSH 只读采集 · 数据仅保存在本机</dd></div>
           <div><dt>技术栈</dt><dd>Vue 3 · Tauri 2 · Rust · russh</dd></div>
+        </dl>
+
+        <dl class="about-list">
+          <div>
+            <dt>写操作</dt>
+            <dd>直接执行并记录操作审计；删除类操作会先确认一次</dd>
+          </div>
+          <div>
+            <dt>审计保留</dt>
+            <dd>最近 30 天或 500 条（先到者为准），只读且不支持单独删除</dd>
+          </div>
         </dl>
 
         <UpdatePanel v-if="backendAvailable" />

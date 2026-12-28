@@ -124,7 +124,7 @@ pub fn compress_dirs(
     Ok(ArchiveReport { file_count: files.len(), total_bytes: bytes, entries })
 }
 
-/// 只读列出条目并校验路径安全，供预览与解压前检查。
+/// 只读列出条目并校验路径安全，供导入前检查与解压前检查。
 pub fn inspect_archive(archive: &Path) -> Result<ArchiveReport, SshError> {
     let file = fs::File::open(archive).map_err(transfer_err)?;
     let dec = flate2::read::GzDecoder::new(file);

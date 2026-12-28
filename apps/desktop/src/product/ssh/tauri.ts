@@ -16,8 +16,6 @@ import {
   type FileEntry,
   type FileListing,
   type ImagePreview,
-  type PermitEvent,
-  type PermitStatus,
   type PrepareDragOutInput,
   type PrepareUploadDirResult,
   type ReconnectInput,
@@ -32,9 +30,7 @@ import {
   type TerminalOpenInput,
   type TextPreview,
   type TransferProgress,
-  type WriteEvent,
-  type WritePreview,
-  type WritePreviewInput,
+  type WriteExecuteInput,
   type WriteProgress,
   type WriteResult,
   type UploadSource,
@@ -217,25 +213,12 @@ export const tauriBackend: SshBackend = {
     return call<void>('ssh_reset_local_data');
   },
 
-  permitStatus(serverId: string) {
-    return call<PermitStatus>('permit_status', { serverId });
-  },
-
-  permitUnlock(serverId: string, minutes: number) {
-    return call<PermitStatus>('permit_unlock', { serverId, minutes });
-  },
-
-  permitLock(serverId: string) {
-    return call<PermitStatus>('permit_lock', { serverId });
-  },
-
-  writePreview(input: WritePreviewInput) {
-    return call<WritePreview>('write_preview', { ...input });
-  },
-
-  writeExecute(previewId: string, onEvent?: Channel<WriteProgress>) {
+  writeExecute(input: WriteExecuteInput, onEvent?: Channel<WriteProgress>) {
     return call<WriteResult>('write_execute', {
-      previewId,
+      serverId: input.serverId,
+      kind: input.kind,
+      payload: input.payload,
+      transferId: input.transferId,
       onEvent: onEvent ?? new Channel<WriteProgress>(),
     });
   },
@@ -315,14 +298,6 @@ export const tauriBackend: SshBackend = {
 
   onStatus(handler: (event: StatusEvent) => void) {
     return listenEvent<StatusEvent>('ssh://status', handler);
-  },
-
-  onPermit(handler: (event: PermitEvent) => void) {
-    return listenEvent<PermitEvent>('ssh://permit', handler);
-  },
-
-  onWrite(handler: (event: WriteEvent) => void) {
-    return listenEvent<WriteEvent>('guard://write', handler);
   },
 
   onAlertsChanged(handler: (event: AlertsChangedEvent) => void) {

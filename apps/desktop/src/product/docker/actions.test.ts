@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { containerActions, remainingSeconds } from './actions';
+import { containerActions, writeConfirmLabel, writeTitle } from './actions';
 
 describe('docker container actions', () => {
   it('offers stop, restart, terminal and remove for active containers', () => {
@@ -23,10 +23,11 @@ describe('docker container actions', () => {
     expect(containerActions('removing')).toEqual([]);
   });
 
-  it('counts down preview expiry in whole seconds', () => {
-    expect(remainingSeconds(61_000, 1_000)).toBe(60);
-    expect(remainingSeconds(1_000, 999)).toBe(1);
-    expect(remainingSeconds(0, 5_000)).toBe(0);
-    expect(remainingSeconds(Number.NaN, 0)).toBe(0);
+  it('maps write kinds to dialog titles and confirm labels', () => {
+    expect(writeTitle('container.remove')).toBe('删除容器');
+    expect(writeTitle('image.pull')).toBe('拉取镜像');
+    expect(writeTitle('unknown.kind')).toBe('Docker 操作');
+    expect(writeConfirmLabel('image.prune')).toBe('清理');
+    expect(writeConfirmLabel('volume.remove')).toBe('删除');
   });
 });

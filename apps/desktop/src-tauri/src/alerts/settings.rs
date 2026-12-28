@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const DEFAULT_PERMIT_MINUTES: u8 = 15;
 const THRESHOLD_RANGE: (u8, u8) = (50, 100);
 const SUSTAIN_RANGE: (u32, u32) = (60, 3600);
 const MULTIPLIER_RANGE: (f64, f64) = (1.0, 10.0);
@@ -125,7 +124,6 @@ pub struct AlertSettings {
 #[derive(Debug, Clone)]
 pub struct SettingsView {
     pub alerts: AlertSettings,
-    pub permit_minutes: u8,
     pub notify_failure: bool,
     pub notify_threshold: bool,
 }
@@ -138,7 +136,6 @@ mod tests {
     #[test]
     fn missing_settings_use_defaults() {
         let view = parse_settings(None);
-        assert_eq!(view.permit_minutes, 15);
         assert!(view.notify_failure);
         assert!(view.notify_threshold);
         assert_eq!(view.alerts.rules.cpu.threshold, 90);
@@ -151,7 +148,6 @@ mod tests {
     #[test]
     fn values_are_clamped_and_independently_defaulted() {
         let raw = json!({
-            "permit": { "defaultMinutes": 7 },
             "notifyFailure": false,
             "alerts": {
                 "rules": {
@@ -163,7 +159,6 @@ mod tests {
             }
         });
         let view = parse_settings(Some(&raw));
-        assert_eq!(view.permit_minutes, 15, "invalid minutes fall back");
         assert!(!view.notify_failure);
         assert!(view.notify_threshold);
         assert_eq!(view.alerts.rules.cpu.threshold, 100);
@@ -173,14 +168,6 @@ mod tests {
         assert_eq!(view.alerts.rules.offline.grace_seconds, 30);
         assert!(!view.alerts.rules.login.enabled);
         assert!(view.alerts.rules.hostkey.enabled, "absent sections default");
-    }
-
-    #[test]
-    fn permit_accepts_only_five_fifteen_thirty() {
-        for (value, expected) in [(5, 5), (15, 15), (30, 30), (10, 15), (0, 15)] {
-            let raw = json!({ "permit": { "defaultMinutes": value } });
-            assert_eq!(parse_settings(Some(&raw)).permit_minutes, expected);
-        }
     }
 
     #[test]
@@ -262,7 +249,6 @@ mod tests {
         let raw = json!({ "alerts": "nope", "permit": 42, "notifyThreshold": "yes" });
         let view = parse_settings(Some(&raw));
         assert_eq!(view.alerts.rules.cpu.threshold, 90);
-        assert_eq!(view.permit_minutes, 15);
         assert!(view.notify_threshold);
     }
 }
@@ -398,17 +384,9 @@ pub fn parse_settings(raw: Option<&Value>) -> SettingsView {
         })
         .unwrap_or_default()
         .clamped();
-    let permit_minutes = value
-        .get("permit")
-        .and_then(|section| section.get("defaultMinutes"))
-        .and_then(Value::as_u64)
-        .filter(|minutes| matches!(minutes, 5 | 15 | 30))
-        .map(|minutes| minutes as u8)
-        .unwrap_or(DEFAULT_PERMIT_MINUTES);
     let read_bool = |key: &str| value.get(key).and_then(Value::as_bool).unwrap_or(true);
     SettingsView {
         alerts,
-        permit_minutes,
         notify_failure: read_bool("notifyFailure"),
         notify_threshold: read_bool("notifyThreshold"),
     }

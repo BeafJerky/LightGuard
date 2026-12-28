@@ -121,10 +121,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDocumentKeydown));
 </template>
 
 <style scoped>
-.new-folder {
-  width: min(560px, calc(100vw - 28px));
-}
-
 .new-folder__body {
   display: flex;
   flex-direction: column;

@@ -860,22 +860,24 @@
 
 .lgfiles-confirm__dialog {
   display: flex;
-  width: min(360px, 100%);
+  width: var(--lg-dialog-w-sm);
+  max-width: 100%;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px;
+  gap: 12px;
+  padding: var(--lg-dialog-pad-x);
   border: 1px solid var(--lg-border);
-  border-radius: var(--lg-radius-md);
+  border-radius: var(--lg-radius-lg);
   background: var(--lg-surface);
-  box-shadow: var(--lg-shadow-sm);
+  box-shadow: var(--lg-shadow-lg);
   color: var(--lg-text);
-  font-size: var(--lg-fs-sm);
-  line-height: 1.55;
+  font-size: var(--lg-fs-body);
+  line-height: 1.6;
 }
 
 .lgfiles-confirm__dialog strong {
   color: var(--lg-text);
-  font-size: var(--lg-fs-body);
+  font-size: var(--lg-dialog-title-size);
+  font-weight: 600;
 }
 
 .lgfiles-confirm__dialog p {
@@ -886,18 +888,19 @@
 .lgfiles-confirm__actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 10px;
+  margin-top: 8px;
 }
 
 .lgfiles-confirm__actions button {
-  padding: 7px 12px;
+  height: var(--lg-dialog-action-h);
+  padding: 0 14px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
   color: var(--lg-text-secondary);
   font: inherit;
-  font-size: var(--lg-fs-sm);
+  font-size: var(--lg-dialog-action-font);
   cursor: pointer;
 }
 

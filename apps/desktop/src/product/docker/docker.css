@@ -815,13 +815,14 @@
   position: relative;
   z-index: 1;
   display: flex;
-  width: min(480px, 100%);
+  width: var(--lg-dialog-w-md);
+  max-width: 100%;
   max-height: 100%;
   flex-direction: column;
   overflow: hidden;
   border: var(--lg-border-width) solid var(--lg-border-strong);
-  border-radius: var(--lg-radius-md);
-  background: var(--lg-bg);
+  border-radius: var(--lg-radius-lg);
+  background: var(--lg-surface);
   box-shadow: var(--lg-shadow-lg);
 }
 
@@ -830,7 +831,7 @@
   flex: 0 0 auto;
   align-items: flex-start;
   gap: 10px;
-  padding: 14px 16px;
+  padding: 20px var(--lg-dialog-pad-x);
   border-bottom: var(--lg-border-width) solid var(--lg-border);
   background: var(--lg-surface-2);
 }
@@ -844,7 +845,8 @@
 }
 
 .lgdocker-modal__head strong {
-  font-size: var(--lg-fs-body);
+  font-size: var(--lg-dialog-title-size);
+  font-weight: 600;
 }
 
 .lgdocker-modal__head > div span {
@@ -860,8 +862,8 @@
   display: flex;
   min-height: 0;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: var(--lg-dialog-gap);
+  padding: 18px var(--lg-dialog-pad-x);
   overflow: auto;
 }
 
@@ -896,10 +898,16 @@
   display: flex;
   flex: 0 0 auto;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 16px;
+  gap: 10px;
+  padding: 14px var(--lg-dialog-pad-x) 18px;
   border-top: var(--lg-border-width) solid var(--lg-border);
   background: var(--lg-surface-2);
+}
+
+.lgdocker-modal__foot .lgdocker-btn {
+  height: var(--lg-dialog-action-h);
+  padding: 0 14px;
+  font-size: var(--lg-dialog-action-font);
 }
 
 .lgdocker-spacer {
@@ -1351,7 +1359,8 @@
 
 /* 仓库设置：加速源列表与代理表单。 */
 .lgdocker-modal__panel.is-wide {
-  width: min(560px, 100%);
+  width: var(--lg-dialog-w-lg);
+  max-width: 100%;
 }
 
 .lgdocker-settings__notice {
@@ -1702,7 +1711,8 @@
 }
 
 .lgdocker-logs {
-  width: min(720px, calc(100vw - 40px));
+  width: var(--lg-dialog-w-xl);
+  max-width: 100%;
 }
 
 .lgdocker-logs__body {

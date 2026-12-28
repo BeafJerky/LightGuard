@@ -185,10 +185,6 @@ function onAuth(value: BackendAuth) {
 </template>
 
 <style scoped>
-.credentials {
-  width: min(480px, calc(100vw - 28px));
-}
-
 .credentials__body {
   display: flex;
   flex-direction: column;

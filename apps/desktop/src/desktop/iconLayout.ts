@@ -8,7 +8,8 @@ export interface IconCell {
 }
 
 const METRICS: Record<IconLayerVariant, { width: number; height: number; gapX: number; gapY: number; rows: number }> = {
-  grid: { width: 88, height: 92, gapX: 6, gapY: 2, rows: 3 },
+  // 网格 88×86 + 行距 8：行节奏保持 94px；选中框贴合 46 图标 + 6 间距 + 16 文字并垂直居中。
+  grid: { width: 88, height: 86, gapX: 6, gapY: 8, rows: 3 },
   dock: { width: 36, height: 36, gapX: 6, gapY: 0, rows: 1 },
 };
 

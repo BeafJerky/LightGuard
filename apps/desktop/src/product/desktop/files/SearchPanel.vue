@@ -112,10 +112,6 @@ function parentOf(path: string): string {
 </template>
 
 <style scoped>
-.search-panel {
-  width: min(620px, calc(100vw - 28px));
-}
-
 .search-panel__body {
   display: flex;
   flex-direction: column;

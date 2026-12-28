@@ -667,14 +667,6 @@ function closePreview() {
   flex: 0 0 auto;
 }
 
-.backup-modal {
-  width: min(480px, calc(100vw - 28px));
-}
-
-.backup-modal--wide {
-  width: min(620px, calc(100vw - 28px));
-}
-
 .backup-modal__body {
   display: flex;
   flex-direction: column;

@@ -615,10 +615,6 @@ function onShow(value: boolean) {
 </template>
 
 <style scoped>
-.wizard {
-  width: min(680px, calc(100vw - 28px));
-}
-
 .wizard__steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

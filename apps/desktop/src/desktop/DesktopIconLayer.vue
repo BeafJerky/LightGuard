@@ -71,12 +71,17 @@ function draw(ctx: CanvasRenderingContext2D, frame: CanvasFrame) {
   const sizes = dock ? APP_ICON_SIZES.dock : APP_ICON_SIZES.desktop;
   const tile = sizes.tile;
   const scheme = appIconScheme(theme.id);
+  const gridGap = 6;
+  const gridLabelLine = 16;
+  const gridContentHeight = tile + gridGap + gridLabelLine;
 
   cells.value.forEach((cell, index) => {
     const item = props.items[index];
     if (!item) return;
     const x = cell.x + (cell.width - tile) / 2;
-    const y = cell.y + (dock ? (cell.height - tile) / 2 : 4);
+    const y = dock
+      ? cell.y + (cell.height - tile) / 2
+      : cell.y + Math.round((cell.height - gridContentHeight) / 2);
     const radius = dock ? px(theme.radius.sm, 5) : px(theme.radius.md, 12);
     const tint = item.tile ? appTileColor(theme, item.tile) : null;
     const vivid = Boolean(item.app) && scheme === 'b' && tint !== null;
@@ -127,8 +132,13 @@ function draw(ctx: CanvasRenderingContext2D, frame: CanvasFrame) {
       ctx.fillStyle = theme.desktop.text;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `11px ${theme.font.sans}`;
-      ctx.fillText(item.label, cell.x + cell.width / 2, y + tile + 13, cell.width);
+      ctx.font = `12.5px ${theme.font.sans}`;
+      ctx.fillText(
+        item.label,
+        cell.x + cell.width / 2,
+        y + tile + gridGap + gridLabelLine / 2,
+        cell.width - 6,
+      );
     }
   });
 }
@@ -241,16 +251,16 @@ function cellStyle(index: number) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  gap: 7px;
-  padding: 6px 4px;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 4px;
   border: 1px solid transparent;
   border-radius: var(--lg-radius-sm);
   background: transparent;
   color: var(--lg-desktop-text, var(--lg-text));
   font: inherit;
   font-size: var(--lg-fs-sm);
-  line-height: 1.3;
+  line-height: 16px;
   cursor: pointer;
   pointer-events: auto;
   text-align: center;
@@ -275,6 +285,7 @@ function cellStyle(index: number) {
 .desktop-icon-layer__btn--dock {
   align-items: center;
   justify-content: center;
+  gap: 0;
   padding: 0;
   border: var(--lg-border-width) solid var(--lg-border);
   background: var(--lg-surface-2);

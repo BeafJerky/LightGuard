@@ -297,10 +297,6 @@ function openCredentials() {
 </template>
 
 <style scoped>
-.server-edit {
-  width: min(640px, calc(100vw - 28px));
-}
-
 .server-edit__body {
   display: flex;
   flex-direction: column;

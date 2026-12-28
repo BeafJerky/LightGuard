@@ -76,10 +76,6 @@ const failureTitle = computed(() => {
 </template>
 
 <style scoped>
-.write-confirm {
-  width: min(560px, calc(100vw - 28px));
-}
-
 .write-confirm__body {
   display: flex;
   flex-direction: column;

@@ -1811,13 +1811,14 @@ async function onRetry() {
 
 .desk-offline__card {
   display: flex;
+  width: var(--lg-dialog-w-sm);
+  max-width: 100%;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
-  max-width: 380px;
-  padding: 22px;
+  gap: 12px;
+  padding: 28px var(--lg-dialog-pad-x) var(--lg-dialog-pad-x);
   border: 1px solid var(--lg-border-strong);
-  border-radius: var(--lg-radius-md);
+  border-radius: var(--lg-radius-lg);
   background: var(--lg-surface);
   box-shadow: var(--lg-shadow-lg);
   text-align: center;
@@ -1826,9 +1827,9 @@ async function onRetry() {
 .desk-offline__icon {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   background: var(--lg-danger-soft);
   color: var(--lg-danger);
 }
@@ -1838,15 +1839,15 @@ async function onRetry() {
 }
 
 .desk-offline h2 {
-  margin: 2px 0 0;
-  font-size: var(--lg-fs-title);
+  margin: 4px 0 0;
+  font-size: var(--lg-dialog-title-size);
 }
 
 .desk-offline p {
   margin: 0;
   color: var(--lg-text-muted);
-  font-size: var(--lg-fs-sm);
-  line-height: 1.6;
+  font-size: var(--lg-fs-body);
+  line-height: 1.65;
 }
 
 .desk-offline__hint {
@@ -1855,8 +1856,14 @@ async function onRetry() {
 
 .desk-offline__actions {
   display: flex;
-  gap: 7px;
-  margin-top: 6px;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.desk-offline__actions :deep(.n-button) {
+  height: var(--lg-dialog-action-h);
+  padding: 0 16px;
+  font-size: var(--lg-dialog-action-font);
 }
 
 .desk-boot {

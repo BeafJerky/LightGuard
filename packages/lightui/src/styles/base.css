@@ -35,6 +35,16 @@
   --lg-gap-sm: 8px;
   --lg-gap-md: 12px;
   --lg-gap-lg: 16px;
+  /* 弹窗统一规格：四档宽度 + 标题 / 留白 / 操作按钮 */
+  --lg-dialog-w-sm: min(440px, calc(100vw - 32px));
+  --lg-dialog-w-md: min(560px, calc(100vw - 32px));
+  --lg-dialog-w-lg: min(680px, calc(100vw - 32px));
+  --lg-dialog-w-xl: min(760px, calc(100vw - 40px));
+  --lg-dialog-title-size: 18px;
+  --lg-dialog-pad-x: 24px;
+  --lg-dialog-gap: 14px;
+  --lg-dialog-action-h: 32px;
+  --lg-dialog-action-font: 13px;
 }
 
 .lg-icon-sprite {

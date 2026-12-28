@@ -74,10 +74,29 @@
   border-color: var(--lg-border-strong);
 }
 
-/* Naive 的 card 型 Modal 默认 width:100%，会铺满整个视口；给一个可覆盖的默认宽度 */
+/* Naive 的 card 型 Modal 默认 width:100%，会铺满整个视口；
+   弹窗通过 --lg-modal-width 选用 --lg-dialog-w-* 档位，默认中档 560。 */
 .lg-scope .n-modal.n-card {
-  width: var(--lg-modal-width, min(560px, calc(100vw - 32px)));
+  width: var(--lg-modal-width, var(--lg-dialog-w-md));
   max-width: calc(100vw - 32px);
+}
+
+.lg-scope .n-modal.n-card .n-card-header {
+  padding: 20px var(--lg-dialog-pad-x);
+}
+
+.lg-scope .n-modal.n-card .n-card-content {
+  padding: 0 var(--lg-dialog-pad-x) 20px;
+}
+
+.lg-scope .n-modal.n-card .n-card__footer {
+  padding: 0 var(--lg-dialog-pad-x) 20px;
+}
+
+.lg-scope .n-modal.n-card .n-card__footer .n-button {
+  height: var(--lg-dialog-action-h);
+  padding: 0 14px;
+  font-size: var(--lg-dialog-action-font);
 }
 
 /* ---------- claude paper texture ---------- */

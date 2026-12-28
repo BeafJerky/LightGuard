@@ -86,11 +86,24 @@ describe('use docker write', () => {
       }),
     );
     const hook = useDockerWrite({ id: 'srv_1' } as never, fake);
-    const pending = hook.run({ kind: 'container.stop', target: 'shop-web-1' });
+    const pending = hook.runInModal({ kind: 'container.stop', target: 'shop-web-1' });
     expect(hook.busy.value).toBe(true);
+    expect(hook.modal.value).toEqual({
+      mode: 'progress',
+      kind: 'container.stop',
+      target: 'shop-web-1',
+    });
     expect(await hook.run({ kind: 'container.start', target: 'shop-web-1' })).toBeNull();
+    expect(
+      await hook.runInModal({ kind: 'image.pull', target: 'nginx:latest' }),
+    ).toBeNull();
+    expect(hook.modal.value).toEqual({
+      mode: 'progress',
+      kind: 'container.stop',
+      target: 'shop-web-1',
+    });
     hook.askConfirm({ kind: 'container.remove', target: 'shop-web-1' }, 'shop-web-1');
-    expect(hook.modal.value).toBeNull();
+    expect(hook.modal.value?.mode).toBe('progress');
     expect(fake.writeExecute).toHaveBeenCalledTimes(1);
     finish(result());
     await pending;

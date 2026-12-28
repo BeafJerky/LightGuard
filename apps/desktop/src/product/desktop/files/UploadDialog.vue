@@ -55,6 +55,7 @@ function makeTransferId(): string {
 
 async function onUpload() {
   if (busy.value) return;
+  progress.value = null;
   const id = makeTransferId();
   cancelRequested = false;
   taskId.value = beginWriteTransfer({

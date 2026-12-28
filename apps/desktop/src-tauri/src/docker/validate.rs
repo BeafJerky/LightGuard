@@ -297,7 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn urls_are_redacted_for_preview() {
+    fn urls_are_redacted_for_display() {
         assert_eq!(redact_url("http://u:p@proxy:3128"), "http://***@proxy:3128");
         assert_eq!(redact_url("http://proxy:3128"), "http://proxy:3128");
     }

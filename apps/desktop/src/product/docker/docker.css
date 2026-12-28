@@ -856,25 +856,6 @@
   white-space: nowrap;
 }
 
-.lgdocker-countdown {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--lg-info) 14%, transparent);
-  color: var(--lg-info);
-  font-size: var(--lg-fs-label);
-  font-variant-numeric: tabular-nums;
-}
-
-.lgdocker-countdown.is-expired {
-  background: color-mix(in srgb, var(--lg-danger) 14%, transparent);
-  color: var(--lg-danger);
-}
-
 .lgdocker-modal__body {
   display: flex;
   min-height: 0;

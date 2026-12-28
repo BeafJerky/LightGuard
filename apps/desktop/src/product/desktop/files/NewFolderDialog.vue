@@ -31,6 +31,15 @@ watch(
   },
 );
 
+watch(
+  () => [props.serverId, props.dir],
+  () => {
+    name.value = '';
+    error.value = '';
+    reset();
+  },
+);
+
 async function submit() {
   if (busy.value) return;
   const problem = validateFolderName(name.value);

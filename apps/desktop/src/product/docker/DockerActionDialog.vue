@@ -21,6 +21,9 @@ const target = computed(() => props.done?.target || props.modal?.target || '');
 const confirmLabel = computed(() => (props.modal ? writeConfirmLabel(props.modal.kind) : '确认'));
 const succeeded = computed(() => props.done?.result === 'success');
 const unknown = computed(() => props.done?.result === 'unknown');
+const ariaLabel = computed(() =>
+  !confirming.value && props.busy ? `${title.value} · 执行中` : title.value,
+);
 
 function dismiss(): void {
   if (!props.busy) emit('close');
@@ -33,7 +36,7 @@ function dismiss(): void {
     class="lgdocker-modal"
     role="dialog"
     aria-modal="true"
-    :aria-label="confirming ? title : `${title} · 执行中`"
+    :aria-label="ariaLabel"
   >
     <div class="lgdocker-modal__mask" @click="dismiss" />
     <section class="lgdocker-modal__panel">
@@ -107,7 +110,7 @@ function dismiss(): void {
             :disabled="busy"
             @click="emit('close')"
           >
-            {{ busy ? '执行中…' : done ? '完成' : '关闭' }}
+            {{ busy ? '执行中…' : succeeded ? '完成' : '关闭' }}
           </button>
         </template>
       </footer>

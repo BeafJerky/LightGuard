@@ -311,17 +311,20 @@ pub async fn write_execute(
             if jobs.is_empty() {
                 return Err(SshError::invalid_input("没有可上传的文件（全部被跳过）"));
             }
-            if state.transfers.lock().await.contains_key(&transfer_id) {
-                return Err(SshError::write_busy());
-            }
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            state.transfers.lock().await.insert(
-                transfer_id.clone(),
-                crate::ssh::sftp::client::TransferHandle {
-                    server_id: server_id.clone(),
-                    cancel: cancel.clone(),
-                },
-            );
+            {
+                let mut transfers = state.transfers.lock().await;
+                if transfers.contains_key(&transfer_id) {
+                    return Err(SshError::write_busy());
+                }
+                transfers.insert(
+                    transfer_id.clone(),
+                    crate::ssh::sftp::client::TransferHandle {
+                        server_id: server_id.clone(),
+                        cancel: cancel.clone(),
+                    },
+                );
+            }
             let outcome = write::execute_upload(
                 state.inner(),
                 &db,
@@ -374,17 +377,20 @@ pub async fn write_execute(
                     new_top.push(name.clone());
                 }
             }
-            if state.transfers.lock().await.contains_key(&transfer_id) {
-                return Err(SshError::write_busy());
-            }
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            state.transfers.lock().await.insert(
-                transfer_id.clone(),
-                crate::ssh::sftp::client::TransferHandle {
-                    server_id: server_id.clone(),
-                    cancel: cancel.clone(),
-                },
-            );
+            {
+                let mut transfers = state.transfers.lock().await;
+                if transfers.contains_key(&transfer_id) {
+                    return Err(SshError::write_busy());
+                }
+                transfers.insert(
+                    transfer_id.clone(),
+                    crate::ssh::sftp::client::TransferHandle {
+                        server_id: server_id.clone(),
+                        cancel: cancel.clone(),
+                    },
+                );
+            }
             let outcome = write::execute_upload_dir(
                 state.inner(),
                 &db,
@@ -696,7 +702,7 @@ mod tests {
             params: format!(r#"{{"action":"start","containerId":"{id}","name":"web（aaaaaaaaaaaa）"}}"#),
             result: "success".to_string(),
             duration_ms: 1,
-            permit_source: "unlock:5m".to_string(),
+            permit_source: crate::guard::write::SOURCE_DIRECT.to_string(),
             rollback_of: None,
         };
         let payload = docker_rollback_payload(&row).unwrap();
@@ -729,7 +735,7 @@ mod tests {
             params: format!(r#"{{"action":"stop","containerId":"{id}","name":"web（aaaaaaaaaaaa）"}}"#),
             result: "success".to_string(),
             duration_ms: 1,
-            permit_source: "unlock:5m".to_string(),
+            permit_source: crate::guard::write::SOURCE_DIRECT.to_string(),
             rollback_of: None,
         };
         let reversed = docker_rollback_payload(&stop).unwrap();

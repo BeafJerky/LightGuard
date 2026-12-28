@@ -31,6 +31,7 @@ describe('DeleteDialog', () => {
     const wrapper = mountDialog();
     expect(wrapper.text()).toContain('删除后无法恢复');
     expect(wrapper.find('[data-action="preview"]').exists()).toBe(false);
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
     await wrapper.find('[data-action="confirm"]').trigger('click');
     await Promise.resolve();
     expect(executeWrite).toHaveBeenCalledWith('srv_1', 'delete', { path: '/data/tmp' }, undefined);

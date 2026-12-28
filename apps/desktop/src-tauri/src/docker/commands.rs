@@ -194,6 +194,11 @@ pub async fn docker_write_execute(
     let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
     let _write = guard.begin_write(&server_id)?;
     let payload = write::prepare(&handle, &server_id, &input, elevated).await?;
+    if !matches!(payload.kind.as_str(), "image.import" | "image.build")
+        && write::action_script(&payload).is_empty()
+    {
+        return Err(SshError::invalid_input("不支持的 Docker 操作"));
+    }
     let pulling = payload.kind == "image.pull";
     let cancel = if pulling {
         Some(state.docker.begin_pull(&server_id))
@@ -347,8 +352,12 @@ pub async fn docker_system_execute(
     .await;
     match result {
         Ok(result) => {
-            if let Some(bytes) = secret.take() {
-                state.docker.cache_password(&server_id, bytes);
+            if result.result == "success" {
+                if let Some(bytes) = secret.take() {
+                    state.docker.cache_password(&server_id, bytes);
+                }
+            } else {
+                state.docker.clear_password(&server_id);
             }
             state.docker.set_passwordless(&server_id, passwordless);
             Ok(result)

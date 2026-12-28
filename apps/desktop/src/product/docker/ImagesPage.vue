@@ -64,7 +64,7 @@ async function load(): Promise<void> {
   }
 }
 
-async function removeImage(image: DockerImage): Promise<void> {
+function removeImage(image: DockerImage): void {
   if (actionBusy.value) return;
   menuFor.value = '';
   askConfirm({ kind: 'image.remove', target: imageReference(image) }, imageReference(image));
@@ -82,6 +82,7 @@ async function importImage(): Promise<void> {
   try {
     const path = await dockerApi.pickArchive();
     if (!path) return;
+    if (actionBusy.value) return;
     await runInModal(
       { kind: 'image.import', target: path },
       path.split(/[\\/]/).pop() || path,

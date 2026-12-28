@@ -189,7 +189,7 @@ use crate::ssh::sftp::client;
 use crate::ssh::sftp::path::shell_quote;
 use crate::ssh::state::AppState;
 
-/// 写入的依据与展示名都由后端在预览阶段确定：执行时只认这份载荷，
+/// 写入的依据与展示名都由后端在准备阶段确定：执行时只认这份载荷，
 /// 前端改不了目标，也换不了服务器。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -369,10 +369,6 @@ pub async fn prepare(
                 .file_name()
                 .map(|value| value.to_string_lossy().to_string())
                 .unwrap_or_else(|| "image.tar".to_string());
-            let size = std::fs::metadata(&local)
-                .map(|meta| meta.len())
-                .unwrap_or(0);
-            let _ = size;
             (
                 name.clone(),
                 String::new(),
@@ -395,11 +391,6 @@ pub async fn prepare(
                 .and_then(|value| value.as_str())
                 .unwrap_or("Dockerfile");
             let root = image_ops::validate_context(context, Some(dockerfile))?;
-            let folder = root
-                .file_name()
-                .map(|value| value.to_string_lossy().to_string())
-                .unwrap_or_else(|| "context".to_string());
-            let _ = folder;
             (
                 tag.clone(),
                 tag,
@@ -534,7 +525,7 @@ pub fn action_script(payload: &WritePayload) -> String {
 
 /// 导入/构建需要在执行前拿到上传后的远端归档路径，因此单独传入。
 pub fn action_script_for(payload: &WritePayload, archive: Option<&str>) -> String {
-    // 用户输入在预览阶段已经过 `validate::*`，这里再统一走 shell 引用：
+    // 用户输入在执行前已经过 `validate::*`，这里再统一走 shell 引用：
     // 任何 kind 都拼不出第二条命令。
     let quoted = shell_quote(&payload.target);
     match payload.kind.as_str() {
@@ -579,7 +570,7 @@ pub fn action_script_for(payload: &WritePayload, archive: Option<&str>) -> Strin
                 })
                 .unwrap_or_default();
             if command_args.is_empty() {
-                // 兼容旧预览：仅有一个字符串命令时保持原样。
+                // 兼容只有单个字符串命令的输入：保持原样。
                 if let Some(command) = payload
                     .extra
                     .get("command")
@@ -707,7 +698,7 @@ pub(crate) async fn execute(
         .unwrap_or_else(|_| payload.server_id.clone());
     let handle = client::session_handle(state, &payload.server_id).await?;
     let elevated = crate::ssh::session::docker_elevated(state, &payload.server_id).await;
-    // 预览与执行之间目标可能已经变化：先按实时状态重校验，再决定发不发命令。
+    // 准备与执行之间目标可能已经变化：先按实时状态重校验，再决定发不发命令。
     verify_target(&handle, payload, elevated).await?;
     // 导入/构建先把本地归档传到远端 /tmp；上传失败也要落一条失败审计。
     let prepared = match payload.kind.as_str() {
@@ -913,7 +904,7 @@ async fn verify_target(
         || payload.kind.starts_with("network.")
         || payload.kind.starts_with("volume.")
     {
-        // 项目/网络/卷的名称在预览与执行间由 Docker 命令自身复核；
+        // 项目/网络/卷的名称在准备与执行间由 Docker 命令自身复核；
         // 这些操作不针对需要冻结的容器全 ID。
         return Ok(());
     }

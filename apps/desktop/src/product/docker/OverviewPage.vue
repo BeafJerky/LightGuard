@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
 
     <Teleport v-if="dockerRoot" :to="dockerRoot">
       <DockerActionDialog
-        v-if="serviceModal && (serviceBusy || serviceDone || serviceError)"
+        v-if="serviceModal && !authVisible && (serviceBusy || serviceDone || serviceError)"
         :modal="serviceModal"
         :busy="serviceBusy"
         :progress="serviceProgress"

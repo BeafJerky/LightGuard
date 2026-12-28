@@ -22,7 +22,7 @@ pub struct AppState {
     /// 与 `manage` 给命令层的 `Arc<AlertService>` 是同一个实例：连接、断线、指纹
     /// 变更与清空数据这些生命周期钩子都直接调用它。
     pub alerts: Arc<AlertService>,
-    /// 同上。许可与预览是运行期状态，随连接生命周期归零。
+    /// 同上。写操作互斥锁只在内存中维护，不落库。
     pub guard: Arc<GuardService>,
     /// Docker 拉取取消与（Task 10 起）sudo 密码缓存；随连接生命周期清理。
     pub docker: crate::docker::state::DockerState,

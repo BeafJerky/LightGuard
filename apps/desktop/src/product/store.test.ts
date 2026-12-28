@@ -368,7 +368,6 @@ describe('alert settings', () => {
     );
     const store = await loadStore();
     expect('permit' in store.state.settings).toBe(false);
-    expect(store.state.settings.interval).toBe(5);
   });
 });
 

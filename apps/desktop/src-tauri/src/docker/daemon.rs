@@ -1,5 +1,5 @@
 //! `daemon.json` 的纯函数协议：只合并 `registry-mirrors` 与 `proxies`，
-//! 其余键原样保留；预览只展示脱敏后的值。
+//! 其余键原样保留；输出与展示只使用脱敏后的值。
 
 use serde::{Deserialize, Serialize};
 

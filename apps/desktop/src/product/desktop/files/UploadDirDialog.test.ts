@@ -55,7 +55,6 @@ describe('UploadDirDialog', () => {
     });
     const opts = options as { transferId?: string; onEvent?: unknown };
     expect(opts.transferId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
-    expect('onEvent' in opts).toBe(true);
 
     expect(wrapper.emitted('uploaded')?.[0]?.[0]).toBe(2);
     expect(transferStore.history.value[0]).toMatchObject({

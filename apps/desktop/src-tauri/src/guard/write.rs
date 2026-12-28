@@ -109,6 +109,9 @@ pub async fn execute_upload_dir(
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     mut progress: impl FnMut(WriteProgress),
 ) -> Result<WriteResult, SshError> {
+    if !valid_transfer_id(transfer_id) {
+        return Err(SshError::invalid_input("上传缺少有效的传输标识"));
+    }
     let started = Instant::now();
     let server_name = db
         .server_name(server_id)
@@ -205,7 +208,7 @@ pub async fn execute_upload_dir(
     }
 }
 
-/// 目录上传回滚：仅删除预览标记为新增的顶层项；不恢复被覆盖内容。
+/// 目录上传回滚：仅删除执行时标记为新增的顶层项；不恢复被覆盖内容。
 pub async fn rollback_upload_dir(
     state: &AppState,
     db: &Database,
@@ -351,7 +354,7 @@ pub fn outcome_for(error: &SshError) -> &'static str {
     }
 }
 
-/// 落到远端之前的最后一道校验。预览与审计都来自本进程，这里防的是数据被改写后仍然
+/// 落到远端之前的最后一道校验。准备与审计都来自本进程，这里防的是数据被改写后仍然
 /// 变成一个远端的 `mkdir`/`rmdir` 调用：只接受绝对、无 `..`、无空段的路径，并且
 /// 永远不接受 `/` 本身，回退不会把根目录当成"本应用创建的文件夹"。
 pub(crate) fn absolute_target(path: &str) -> Result<(), SshError> {
@@ -930,6 +933,9 @@ pub(crate) async fn execute_upload(
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     mut progress: impl FnMut(WriteProgress),
 ) -> Result<WriteResult, SshError> {
+    if !valid_transfer_id(transfer_id) {
+        return Err(SshError::invalid_input("上传缺少有效的传输标识"));
+    }
     let client = client::acquire(state, server_id).await?;
     let server_name = db
         .server_name(server_id)
@@ -1291,7 +1297,7 @@ mod tests {
             params: audit_params("/data/x"),
             result: "success".to_string(),
             duration_ms: 5,
-            permit_source: "unlock:15m".to_string(),
+            permit_source: SOURCE_DIRECT.to_string(),
             rollback_of: None,
         };
         assert_eq!(rollback_block_reason(&row, false), None);
@@ -1373,7 +1379,7 @@ mod tests {
         let db = Database::in_memory();
         let state = crate::test_support::headless_state(std::path::PathBuf::from("."));
 
-        let error = execute_mkdir(&state, &db, "srv", "/data/x", "unlock:15m")
+        let error = execute_mkdir(&state, &db, "srv", "/data/x", SOURCE_DIRECT)
             .await
             .unwrap_err();
         assert_eq!(error.code, "WRITE_FAILED");
@@ -1384,7 +1390,7 @@ mod tests {
         assert_eq!(rows[0].op, MKDIR_OP);
         assert_eq!(rows[0].result, "unknown");
         assert_eq!(rows[0].params, audit_params("/data/x"));
-        assert_eq!(rows[0].permit_source, "unlock:15m");
+        assert_eq!(rows[0].permit_source, SOURCE_DIRECT);
         assert_eq!(rows[0].server_name, "srv", "缺名字时退回服务器标识");
         assert_eq!(rows[0].rollback_of, None);
     }
@@ -1394,7 +1400,7 @@ mod tests {
         let db = Database::in_memory();
         let state = crate::test_support::headless_state(std::path::PathBuf::from("."));
 
-        let error = rollback_mkdir(&state, &db, "srv", 7, "/data/x", "unlock:5m")
+        let error = rollback_mkdir(&state, &db, "srv", 7, "/data/x", SOURCE_DIRECT)
             .await
             .unwrap_err();
         assert_eq!(error.code, "WRITE_FAILED");
@@ -1411,11 +1417,11 @@ mod tests {
         let db = Database::in_memory();
         let state = crate::test_support::headless_state(std::path::PathBuf::from("."));
 
-        let error = execute_mkdir(&state, &db, "srv", "../etc", "unlock:5m")
+        let error = execute_mkdir(&state, &db, "srv", "../etc", SOURCE_DIRECT)
             .await
             .unwrap_err();
         assert_eq!(error.code, "INVALID_INPUT");
-        let error = rollback_mkdir(&state, &db, "srv", 7, "/", "unlock:5m")
+        let error = rollback_mkdir(&state, &db, "srv", 7, "/", SOURCE_DIRECT)
             .await
             .unwrap_err();
         assert_eq!(error.code, "INVALID_INPUT");
@@ -1430,7 +1436,7 @@ mod tests {
         db.drop_audit_table_for_test();
         let state = crate::test_support::headless_state(std::path::PathBuf::from("."));
 
-        let error = execute_mkdir(&state, &db, "srv", "/data/x", "unlock:15m")
+        let error = execute_mkdir(&state, &db, "srv", "/data/x", SOURCE_DIRECT)
             .await
             .unwrap_err();
 
@@ -1451,7 +1457,7 @@ mod tests {
         db.drop_audit_table_for_test();
         let state = crate::test_support::headless_state(std::path::PathBuf::from("."));
 
-        let error = rollback_mkdir(&state, &db, "srv", 7, "/data/x", "unlock:5m")
+        let error = rollback_mkdir(&state, &db, "srv", 7, "/data/x", SOURCE_DIRECT)
             .await
             .unwrap_err();
 
@@ -1490,7 +1496,7 @@ mod tests {
             params: "{}".to_string(),
             result: "success".to_string(),
             duration_ms: 1,
-            permit_source: "unlock:5m".to_string(),
+            permit_source: SOURCE_DIRECT.to_string(),
             rollback_of: None,
         };
         assert_eq!(rollback_block_reason(&row, false), None);
@@ -1568,15 +1574,15 @@ mod tests {
         let name = format!("lg-guard-{}", crate::alerts::now_ms());
         let target = format!("{base}/{name}");
 
-        let created = execute_mkdir(&state, &db, "guard-it", &target, "unlock:5m")
+        let created = execute_mkdir(&state, &db, "guard-it", &target, SOURCE_DIRECT)
             .await
             .expect("mkdir");
 
         // 同名目录再建一次：远端返回失败，落 failed 审计，且不产生第二个目录。
-        let duplicate = execute_mkdir(&state, &db, "guard-it", &target, "unlock:5m").await;
+        let duplicate = execute_mkdir(&state, &db, "guard-it", &target, SOURCE_DIRECT).await;
 
         // 回退先于任何断言执行：断言 panic 时远端目录才不会残留。
-        let rolled = rollback_mkdir(&state, &db, "guard-it", created.audit_id, &target, "unlock:5m")
+        let rolled = rollback_mkdir(&state, &db, "guard-it", created.audit_id, &target, SOURCE_DIRECT)
             .await;
         let has_rollback = db.audit_has_rollback(created.audit_id).expect("has rollback");
         let rows = db.audit_list(10, 0).expect("audit list");
@@ -1668,11 +1674,11 @@ mod tests {
         let renamed = format!("{base}/{new_name}");
 
         let facts: Result<(u32, u32, u32, i64), SshError> = async {
-            execute_mkdir(&state, &db, "guard-it", &root, "unlock:5m").await?;
-            execute_mkdir(&state, &db, "guard-it", &nested, "unlock:5m").await?;
+            execute_mkdir(&state, &db, "guard-it", &root, SOURCE_DIRECT).await?;
+            execute_mkdir(&state, &db, "guard-it", &nested, SOURCE_DIRECT).await?;
 
             let (from, to) = rename_targets(&root, &new_name)?;
-            execute_rename(&state, &db, "guard-it", &from, &to, "unlock:5m").await?;
+            execute_rename(&state, &db, "guard-it", &from, &to, SOURCE_DIRECT).await?;
             if crate::ssh::sftp::list::stat(&state, "guard-it", &root)
                 .await
                 .is_ok()
@@ -1689,7 +1695,7 @@ mod tests {
                 &renamed,
                 0o700,
                 previous,
-                "unlock:5m",
+                SOURCE_DIRECT,
                 CHMOD_OP,
                 None,
             )
@@ -1702,7 +1708,7 @@ mod tests {
                 chmod.audit_id,
                 &renamed,
                 previous,
-                "unlock:5m",
+                SOURCE_DIRECT,
             )
             .await?;
             let restored = crate::ssh::sftp::list::stat(&state, "guard-it", &renamed).await?;
@@ -1715,8 +1721,8 @@ mod tests {
         }
         .await;
 
-        let _ = execute_delete(&state, &db, "guard-it", &renamed, "dir", "unlock:5m").await;
-        let _ = execute_delete(&state, &db, "guard-it", &root, "dir", "unlock:5m").await;
+        let _ = execute_delete(&state, &db, "guard-it", &renamed, "dir", SOURCE_DIRECT).await;
+        let _ = execute_delete(&state, &db, "guard-it", &root, "dir", SOURCE_DIRECT).await;
 
         let (mode_after, mode_restored, previous, chmod_audit) = facts.expect("fixture");
         assert_eq!(mode_after, 0o700, "chmod 目标权限");
@@ -1819,14 +1825,14 @@ mod tests {
             "guard-upload",
             "upload-fixture",
             &jobs,
-            "unlock:5m",
+            SOURCE_DIRECT,
             cancel,
             |_| {},
         )
         .await;
 
         let cleanup = async {
-            let _ = execute_delete(&state, &db, "guard-upload", &remote, "file", "unlock:5m").await;
+            let _ = execute_delete(&state, &db, "guard-upload", &remote, "file", SOURCE_DIRECT).await;
         };
 
         match outcome {
@@ -1846,7 +1852,7 @@ mod tests {
                     result.audit_id,
                     &remote,
                     false,
-                    "unlock:5m",
+                    SOURCE_DIRECT,
                 )
                 .await
                 .expect("rollback upload");

@@ -56,6 +56,7 @@ export function useDockerWrite(server: Pick<Server, 'id'>, api: DockerApi = dock
   }
 
   async function run(input: DockerWriteInput): Promise<DockerWriteResult | null> {
+    if (busy.value) return null;
     modal.value = null;
     activeInput = null;
     return execute(input);
@@ -65,6 +66,7 @@ export function useDockerWrite(server: Pick<Server, 'id'>, api: DockerApi = dock
     input: DockerWriteInput,
     display?: string,
   ): Promise<DockerWriteResult | null> {
+    if (busy.value) return null;
     activeInput = input;
     modal.value = {
       mode: 'progress',

@@ -101,6 +101,24 @@ describe('audit table rollback', () => {
     expect(mocks.confirm.mock.calls[0][0].message).not.toContain('需要有效许可');
   });
 
+  it('confirms directory rollback by deleting only an empty directory', async () => {
+    mocks.auditList.mockResolvedValue([
+      row({ id: 11, op: 'fs.mkdir', params: '{"path":"/data/reports"}', permitSource: 'direct' }),
+    ]);
+    const wrapper = mount(AuditTable);
+    await flushPromises();
+    await wrapper.find('.audit__row').trigger('click');
+    await wrapper.find('.audit__rollback').trigger('click');
+    await flushPromises();
+
+    expect(mocks.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: '将删除 /data/reports（仅空目录）。回退会写入新的审计记录。',
+      }),
+    );
+    expect(mocks.confirm.mock.calls[0][0].message).not.toContain('需要有效许可');
+  });
+
   it('labels audit sources inline and in details', async () => {
     mocks.auditList.mockResolvedValue([
       row({ id: 1, op: 'fs.mkdir', permitSource: 'direct' }),

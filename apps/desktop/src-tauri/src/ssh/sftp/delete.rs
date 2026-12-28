@@ -27,8 +27,8 @@ pub fn exceeds_budget(entries: u64, max_entries: u64) -> bool {
     entries >= max_entries
 }
 
-/// 预览阶段的目录统计：达到条目上限、层级上限或时间预算就停止，
-/// 并标记 `truncated`，避免在超大目录上把预览拖死。
+/// 执行前的目录统计：达到条目上限、层级上限或时间预算就停止，
+/// 并标记 `truncated`，避免在超大目录上把执行拖死。
 pub async fn count_tree(
     client: &SftpSession,
     path: &str,

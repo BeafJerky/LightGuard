@@ -506,7 +506,7 @@ function finishSystem(): void {
     </div>
 
     <DockerActionDialog
-      v-if="systemModal && (systemBusy || systemDone || systemError)"
+      v-if="systemModal && !authVisible && (systemBusy || systemDone || systemError)"
       :modal="systemModal"
       :busy="systemBusy"
       :progress="systemProgress"

@@ -555,7 +555,7 @@ describe('FilesApp', () => {
     wrapper.unmount();
   });
 
-  it('opens the new-folder dialog directly without a permit step', async () => {
+  it('opens the new-folder dialog directly', async () => {
     const wrapper = await mountOnline();
     const button = wrapper.get('[data-action="new-folder"]');
     expect(button.attributes('aria-disabled')).toBeUndefined();

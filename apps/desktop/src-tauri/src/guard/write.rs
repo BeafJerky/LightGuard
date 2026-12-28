@@ -21,19 +21,19 @@ pub const MAX_PATH_BYTES: usize = 4096;
 pub fn validate_folder_name(name: &str) -> Result<String, SshError> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
-        return Err(SshError::preview_failed("文件夹名称不能为空"));
+        return Err(SshError::invalid_input("文件夹名称不能为空"));
     }
     if trimmed.len() > MAX_NAME_BYTES {
-        return Err(SshError::preview_failed("文件夹名称不能超过 255 字节"));
+        return Err(SshError::invalid_input("文件夹名称不能超过 255 字节"));
     }
     if trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains('\0') {
-        return Err(SshError::preview_failed("文件夹名称不能包含 / \\ 或 NUL"));
+        return Err(SshError::invalid_input("文件夹名称不能包含 / \\ 或 NUL"));
     }
     if trimmed.chars().any(char::is_control) {
-        return Err(SshError::preview_failed("文件夹名称不能包含控制字符"));
+        return Err(SshError::invalid_input("文件夹名称不能包含控制字符"));
     }
     if trimmed == "." || trimmed == ".." {
-        return Err(SshError::preview_failed("不能使用 . 或 .. 作为名称"));
+        return Err(SshError::invalid_input("不能使用 . 或 .. 作为名称"));
     }
     Ok(trimmed.to_string())
 }
@@ -43,13 +43,13 @@ pub fn join_target(dir: &str, name: &str) -> Result<String, SshError> {
     let name = validate_folder_name(name)?;
     let base = dir.trim_end_matches('/');
     if !base.is_empty() && !base.starts_with('/') {
-        return Err(SshError::preview_failed("目标目录必须是绝对路径"));
+        return Err(SshError::invalid_input("目标目录必须是绝对路径"));
     }
     if base.chars().any(char::is_control) {
-        return Err(SshError::preview_failed("目标路径包含非法字符"));
+        return Err(SshError::invalid_input("目标路径包含非法字符"));
     }
     if base.split('/').any(|segment| segment == "..") {
-        return Err(SshError::preview_failed("目标路径不能包含 .."));
+        return Err(SshError::invalid_input("目标路径不能包含 .."));
     }
     let path = if base.is_empty() {
         format!("/{name}")
@@ -57,11 +57,11 @@ pub fn join_target(dir: &str, name: &str) -> Result<String, SshError> {
         format!("{base}/{name}")
     };
     if path.len() > MAX_PATH_BYTES {
-        return Err(SshError::preview_failed("完整路径超过 4096 字节"));
+        return Err(SshError::invalid_input("完整路径超过 4096 字节"));
     }
     // 兜底：名称与目录都已排除 `..` 和分隔符，结果只可能是绝对路径。
     if !path.starts_with('/') {
-        return Err(SshError::preview_failed("目标路径非法"));
+        return Err(SshError::invalid_input("目标路径非法"));
     }
     Ok(path)
 }
@@ -73,19 +73,12 @@ pub const MKDIR_ROLLBACK_OP: &str = "fs.mkdir.rollback";
 pub const SOURCE_DIRECT: &str = "direct";
 pub const SOURCE_SYSTEM: &str = "system";
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WritePreview {
-    pub preview_id: String,
-    pub kind: String,
-    pub path: String,
-    pub operation: String,
-    pub target: String,
-    pub impact: String,
-    pub rollback: String,
-    pub irreversible: bool,
-    pub expires_at_ms: i64,
-    pub details: serde_json::Value,
+/// 上传传输标识：8–64 位 ASCII 字母数字、下划线或连字符，避免进入远端临时文件名时越界。
+pub fn valid_transfer_id(value: &str) -> bool {
+    (8..=64).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -95,80 +88,8 @@ pub struct WriteResult {
     pub path: String,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn build_preview(
-    preview_id: String,
-    kind: &str,
-    path: &str,
-    operation: &str,
-    target: &str,
-    impact: String,
-    rollback: &str,
-    irreversible: bool,
-    details: serde_json::Value,
-    expires_at_ms: i64,
-) -> WritePreview {
-    WritePreview {
-        preview_id,
-        kind: kind.to_string(),
-        path: path.to_string(),
-        operation: operation.to_string(),
-        target: target.to_string(),
-        impact,
-        rollback: rollback.to_string(),
-        irreversible,
-        expires_at_ms,
-        details,
-    }
-}
-
 pub const UPLOAD_DIR_OP: &str = "fs.upload-dir";
 pub const UPLOAD_DIR_ROLLBACK_OP: &str = "fs.upload-dir.rollback";
-
-/// 目录上传预览：列出冲突 / 新增顶层项；覆盖策略且存在冲突时不可逆。
-pub fn build_upload_dir_preview(
-    preview_id: String,
-    dir: &str,
-    report: &crate::ssh::sftp::archive::ArchiveReport,
-    conflicts: &[String],
-    new_top_level: &[String],
-    policy: &str,
-    expires_at_ms: i64,
-) -> WritePreview {
-    let irreversible = policy == "overwrite" && !conflicts.is_empty();
-    let impact = format!(
-        "向 {} 解压 {} 个文件（{} 字节）；冲突 {} 项，策略：{}",
-        dir,
-        report.file_count,
-        report.total_bytes,
-        conflicts.len(),
-        if policy == "overwrite" { "覆盖" } else { "跳过已存在" }
-    );
-    let rollback = if new_top_level.is_empty() {
-        "无可回滚的新增项".to_string()
-    } else {
-        format!("回滚将删除新增顶层项：{}", new_top_level.join(", "))
-    };
-    build_preview(
-        preview_id,
-        "upload-dir",
-        dir,
-        "上传目录并解压",
-        dir,
-        impact,
-        &rollback,
-        irreversible,
-        serde_json::json!({
-            "entries": report.entries,
-            "conflicts": conflicts,
-            "newTopLevel": new_top_level,
-            "fileCount": report.file_count,
-            "totalBytes": report.total_bytes,
-            "policy": policy,
-        }),
-        expires_at_ms,
-    )
-}
 
 /// 目录上传执行：上传 tar.gz → 远端解压 → 删除临时包 → 审计。
 /// 覆盖掉的已有内容不可恢复；回滚只删除新增顶层项。
@@ -333,21 +254,6 @@ pub async fn rollback_upload_dir(
     Ok(WriteResult { audit_id: new_id, path: dir.to_string() })
 }
 
-pub fn build_mkdir_preview(preview_id: String, path: &str, expires_at_ms: i64) -> WritePreview {
-    build_preview(
-        preview_id,
-        "mkdir",
-        path,
-        "新建文件夹",
-        path,
-        format!("将在 {path} 创建文件夹"),
-        "执行后可在审计中回退（仅删除空目录）",
-        false,
-        serde_json::json!({ "path": path }),
-        expires_at_ms,
-    )
-}
-
 pub fn audit_params(path: &str) -> String {
     serde_json::json!({ "path": path }).to_string()
 }
@@ -367,33 +273,13 @@ pub const RENAME_ROLLBACK_OP: &str = "fs.rename.rollback";
 pub fn rename_targets(path: &str, new_name: &str) -> Result<(String, String), SshError> {
     absolute_target(path)?;
     let parent = crate::ssh::sftp::path::parent_of(path)
-        .ok_or_else(|| SshError::preview_failed("无法定位父目录"))?;
+        .ok_or_else(|| SshError::invalid_input("无法定位父目录"))?;
     let name = validate_folder_name(new_name)?;
     let to = join_target(&parent, &name)?;
     if to == path {
-        return Err(SshError::preview_failed("新名称与当前名称相同"));
+        return Err(SshError::invalid_input("新名称与当前名称相同"));
     }
     Ok((path.to_string(), to))
-}
-
-pub fn build_rename_preview(
-    preview_id: String,
-    from: &str,
-    to: &str,
-    expires_at_ms: i64,
-) -> WritePreview {
-    build_preview(
-        preview_id,
-        "rename",
-        from,
-        "重命名",
-        &format!("{from} → {to}"),
-        format!("将把 {from} 重命名为 {to}"),
-        "执行后可在审计中回退（改回原名称）",
-        false,
-        serde_json::json!({ "from": from, "to": to }),
-        expires_at_ms,
-    )
 }
 
 pub fn audit_rename_params(from: &str, to: &str) -> String {
@@ -418,42 +304,14 @@ pub fn parse_mode(input: &str) -> Result<u32, SshError> {
         || trimmed.len() > 4
         || !trimmed.chars().all(|c| ('0'..='7').contains(&c))
     {
-        return Err(SshError::preview_failed("权限必须是 000–777 的八进制数"));
+        return Err(SshError::invalid_input("权限必须是 000–777 的八进制数"));
     }
     let value = u32::from_str_radix(trimmed, 8)
-        .map_err(|_| SshError::preview_failed("权限必须是 000–777 的八进制数"))?;
+        .map_err(|_| SshError::invalid_input("权限必须是 000–777 的八进制数"))?;
     if value > 0o777 {
-        return Err(SshError::preview_failed("权限不能包含特殊位"));
+        return Err(SshError::invalid_input("权限不能包含特殊位"));
     }
     Ok(value)
-}
-
-pub fn build_chmod_preview(
-    preview_id: String,
-    path: &str,
-    previous_mode: u32,
-    mode: u32,
-    expires_at_ms: i64,
-) -> WritePreview {
-    build_preview(
-        preview_id,
-        "chmod",
-        path,
-        "修改权限",
-        path,
-        format!(
-            "将把 {path} 的权限从 {:03o} 改为 {mode:03o}",
-            previous_mode & 0o7777
-        ),
-        "执行后可在审计中恢复原权限",
-        false,
-        serde_json::json!({
-            "path": path,
-            "mode": mode,
-            "previousMode": previous_mode,
-        }),
-        expires_at_ms,
-    )
 }
 
 pub fn rollback_block_reason(row: &AuditRow, has_rollback: bool) -> Option<&'static str> {
@@ -930,42 +788,6 @@ pub(crate) async fn rollback_chmod(
 
 pub const DELETE_OP: &str = "fs.delete";
 
-pub fn build_delete_preview(
-    preview_id: String,
-    path: &str,
-    kind: &str,
-    stats: crate::ssh::sftp::delete::DeleteStats,
-    expires_at_ms: i64,
-) -> WritePreview {
-    let impact = if kind == "dir" {
-        let prefix = if stats.truncated { "至少 " } else { "" };
-        format!(
-            "将递归删除 {path}，{prefix}{} 项、{} 字节；删除后无法恢复",
-            stats.entries, stats.bytes
-        )
-    } else {
-        format!("将删除文件 {path}；删除后无法恢复")
-    };
-    build_preview(
-        preview_id,
-        "delete",
-        path,
-        "删除",
-        path,
-        impact,
-        "删除不可回退",
-        true,
-        serde_json::json!({
-            "path": path,
-            "kind": kind,
-            "entries": stats.entries,
-            "bytes": stats.bytes,
-            "truncated": stats.truncated,
-        }),
-        expires_at_ms,
-    )
-}
-
 pub(crate) async fn execute_delete(
     state: &AppState,
     db: &Database,
@@ -1055,17 +877,6 @@ pub enum UploadAction {
     Rename(String),
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UploadPlanItem {
-    pub name: String,
-    pub remote_path: String,
-    pub size: u64,
-    pub action: String,
-    pub renamed_to: Option<String>,
-    pub rollbackable: bool,
-}
-
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteProgress {
@@ -1106,40 +917,6 @@ pub fn renamed_name(name: &str, index: usize) -> String {
         }
         _ => format!("{name} ({index})"),
     }
-}
-
-pub fn build_upload_preview(
-    preview_id: String,
-    dir: &str,
-    items: &[UploadPlanItem],
-    conflict_policy: &str,
-    expires_at_ms: i64,
-) -> WritePreview {
-    let total: u64 = items.iter().map(|item| item.size).sum();
-    let skipped = items.iter().filter(|item| item.action == "skip").count();
-    let overwritten = items
-        .iter()
-        .filter(|item| item.action == "overwrite")
-        .count();
-    let executable = items.len() - skipped;
-    build_preview(
-        preview_id,
-        "upload",
-        dir,
-        "上传文件",
-        dir,
-        format!(
-            "将上传 {executable} 个文件（共 {total} 字节）到 {dir}；跳过 {skipped} 个，覆盖 {overwritten} 个"
-        ),
-        "create / rename 项可在审计中回退（删除新文件）；overwrite 项不可回退",
-        false,
-        serde_json::json!({
-            "dir": dir,
-            "conflictPolicy": conflict_policy,
-            "files": items,
-        }),
-        expires_at_ms,
-    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1366,22 +1143,12 @@ mod tests {
     }
 
     #[test]
-    fn upload_dir_preview_overwrite_conflict_irreversible() {
-        let report = crate::ssh::sftp::archive::ArchiveReport {
-            file_count: 2,
-            total_bytes: 10,
-            entries: vec!["d/a".to_string(), "d/b".to_string()],
-        };
-        let overwrite = build_upload_dir_preview(
-            "id".to_string(), "/target", &report, &["d".to_string()], &[], "overwrite", 0,
-        );
-        assert!(overwrite.irreversible);
-        assert_eq!(overwrite.kind, "upload-dir");
-        let skip = build_upload_dir_preview(
-            "id".to_string(), "/target", &report, &[], &["d".to_string()], "skip", 0,
-        );
-        assert!(!skip.irreversible);
-        assert!(skip.rollback.contains("d"));
+    fn transfer_id_accepts_only_safe_identifiers() {
+        assert!(super::valid_transfer_id("up-abc12345"));
+        assert!(super::valid_transfer_id(&"a".repeat(64)));
+        assert!(!super::valid_transfer_id("short"));
+        assert!(!super::valid_transfer_id("bad id with spaces"));
+        assert!(!super::valid_transfer_id(&"a".repeat(65)));
     }
 
     #[test]
@@ -1396,14 +1163,14 @@ mod tests {
         for name in ["", "   ", ".", "..", "a/b", "a\\b", "a\0b"] {
             assert_eq!(
                 validate_folder_name(name).unwrap_err().code,
-                "PREVIEW_FAILED",
+                "INVALID_INPUT",
                 "name {name:?}"
             );
         }
         let long = "x".repeat(256);
         assert_eq!(
             validate_folder_name(&long).unwrap_err().code,
-            "PREVIEW_FAILED"
+            "INVALID_INPUT"
         );
         let max = "x".repeat(255);
         assert!(validate_folder_name(&max).is_ok());
@@ -1414,7 +1181,7 @@ mod tests {
         for name in ["a\tb", "a\nb", "a\u{7f}b", "a\u{1}b"] {
             assert_eq!(
                 validate_folder_name(name).unwrap_err().code,
-                "PREVIEW_FAILED",
+                "INVALID_INPUT",
                 "name {name:?}"
             );
         }
@@ -1426,7 +1193,7 @@ mod tests {
         assert_eq!(join_target("/home/u/", "x").unwrap(), "/home/u/x");
         assert_eq!(join_target("/home/u", "x").unwrap(), "/home/u/x");
         let deep = format!("/{}", "d".repeat(4096));
-        assert_eq!(join_target(&deep, "x").unwrap_err().code, "PREVIEW_FAILED");
+        assert_eq!(join_target(&deep, "x").unwrap_err().code, "INVALID_INPUT");
     }
 
     #[test]
@@ -1439,14 +1206,14 @@ mod tests {
         for dir in ["/data/../etc", "/..", "..", "relative/path", "/data/\0x"] {
             assert_eq!(
                 join_target(dir, "x").unwrap_err().code,
-                "PREVIEW_FAILED",
+                "INVALID_INPUT",
                 "dir {dir:?}"
             );
         }
         for name in ["..", ".", "../x", "a/b"] {
             assert_eq!(
                 join_target("/data", name).unwrap_err().code,
-                "PREVIEW_FAILED",
+                "INVALID_INPUT",
                 "name {name:?}"
             );
         }
@@ -1460,20 +1227,6 @@ mod tests {
     }
 
     #[test]
-    fn preview_carries_kind_and_details() {
-        let preview = build_mkdir_preview("abc".to_string(), "/data/reports", 1_700_000_060_000);
-        assert_eq!(preview.preview_id, "abc");
-        assert_eq!(preview.kind, "mkdir");
-        assert_eq!(preview.operation, "新建文件夹");
-        assert_eq!(preview.target, "/data/reports");
-        assert_eq!(preview.impact, "将在 /data/reports 创建文件夹");
-        assert!(preview.rollback.contains("审计"));
-        assert!(!preview.irreversible);
-        assert_eq!(preview.details["path"], "/data/reports");
-        assert_eq!(preview.expires_at_ms, 1_700_000_060_000);
-    }
-
-    #[test]
     fn rename_targets_validate_name_and_same_path() {
         assert_eq!(
             rename_targets("/data/old", "new").unwrap(),
@@ -1481,7 +1234,7 @@ mod tests {
         );
         assert_eq!(
             rename_targets("/data/old", "old").unwrap_err().code,
-            "PREVIEW_FAILED"
+            "INVALID_INPUT"
         );
         assert_eq!(
             rename_targets("relative", "new").unwrap_err().code,
@@ -1489,19 +1242,8 @@ mod tests {
         );
         assert_eq!(
             rename_targets("/data/old", "a/b").unwrap_err().code,
-            "PREVIEW_FAILED"
+            "INVALID_INPUT"
         );
-    }
-
-    #[test]
-    fn rename_preview_is_reversible() {
-        let preview = build_rename_preview("p".into(), "/data/old", "/data/new", 7);
-        assert_eq!(preview.kind, "rename");
-        assert_eq!(preview.target, "/data/old → /data/new");
-        assert!(!preview.irreversible);
-        assert_eq!(preview.details["from"], "/data/old");
-        assert_eq!(preview.details["to"], "/data/new");
-        assert!(preview.rollback.contains("回退"));
     }
 
     #[test]
@@ -1510,34 +1252,8 @@ mod tests {
         assert_eq!(parse_mode("0755").unwrap(), 0o755);
         assert_eq!(parse_mode("600").unwrap(), 0o600);
         for bad in ["", "888", "1000", "u+rwx", "-1"] {
-            assert_eq!(parse_mode(bad).unwrap_err().code, "PREVIEW_FAILED", "{bad:?}");
+            assert_eq!(parse_mode(bad).unwrap_err().code, "INVALID_INPUT", "{bad:?}");
         }
-    }
-
-    #[test]
-    fn chmod_preview_shows_both_modes_and_is_reversible() {
-        let preview = build_chmod_preview("p".into(), "/data/x", 0o644, 0o755, 7);
-        assert_eq!(preview.kind, "chmod");
-        assert!(preview.impact.contains("644"));
-        assert!(preview.impact.contains("755"));
-        assert!(!preview.irreversible);
-        assert_eq!(preview.details["previousMode"], 0o644);
-        assert_eq!(preview.details["mode"], 0o755);
-    }
-
-    #[test]
-    fn delete_preview_is_irreversible() {
-        let stats = crate::ssh::sftp::delete::DeleteStats {
-            entries: 12,
-            bytes: 34,
-            truncated: false,
-        };
-        let preview = build_delete_preview("p".into(), "/data/tmp", "dir", stats, 7);
-        assert_eq!(preview.kind, "delete");
-        assert!(preview.irreversible);
-        assert_eq!(preview.details["entries"], 12);
-        assert!(preview.impact.contains("12"));
-        assert!(preview.rollback.contains("不可回退"));
     }
 
     #[test]
@@ -1628,14 +1344,7 @@ mod tests {
     }
 
     #[test]
-    fn preview_and_result_serialize_camel_case() {
-        let preview =
-            serde_json::to_value(build_mkdir_preview("abc".to_string(), "/data", 7)).unwrap();
-        assert_eq!(preview["previewId"], "abc");
-        assert_eq!(preview["kind"], "mkdir");
-        assert_eq!(preview["details"]["path"], "/data");
-        assert_eq!(preview["expiresAtMs"], 7);
-        assert_eq!(preview["irreversible"], false);
+    fn result_serializes_camel_case() {
         let result = serde_json::to_value(WriteResult {
             audit_id: 9,
             path: "/data".to_string(),
@@ -1852,9 +1561,6 @@ mod tests {
 
         let db = Database::in_memory();
         let guard = state.guard.clone();
-        // 仅为健全性检查：真正的写入闸门在 guard/commands.rs，execute_mkdir 自身不校验许可。
-        guard.unlock("guard-it", 5).expect("unlock");
-        assert_eq!(guard.require_permit("guard-it").expect("permit"), 5);
         let _write = guard.begin_write("guard-it").expect("write lock");
 
         let base = crate::test_support::remote_fixture_dir()
@@ -1951,7 +1657,6 @@ mod tests {
         );
         let db = Database::in_memory();
         let guard = state.guard.clone();
-        guard.unlock("guard-it", 5).expect("unlock");
         let _write = guard.begin_write("guard-it").expect("write lock");
 
         let base = crate::test_support::remote_fixture_dir()
@@ -2095,7 +1800,6 @@ mod tests {
         );
         let db = Database::in_memory();
         let guard = state.guard.clone();
-        guard.unlock("guard-upload", 5).expect("unlock");
         let _write = guard.begin_write("guard-upload").expect("write lock");
 
         let base = crate::test_support::remote_fixture_dir()

@@ -103,7 +103,7 @@ export function useDockerWrite(server: Pick<Server, 'id'>, api: DockerApi = dock
 
 /**
  * Docker 系统级操作（服务启停、daemon.json）：直接执行，需要 sudo 时弹授权框；
- * 失败后带密码重试，不再先生成影响面预览。
+ * 失败后带密码重试。
  */
 export function useDockerSystem(server: Pick<Server, 'id'>, api: DockerApi = dockerApi) {
   const modal = ref<DockerModalState | null>(null);

@@ -1,7 +1,7 @@
 //! 系统级 Docker 操作：sudo 授权、服务启停与 daemon.json 合并。
 //!
 //! 密码只经 stdin 交给 `sudo -S`，不进命令行、不进审计、不进错误信息；
-//! 预览阶段完成全部校验，执行前重新校验服务状态与 daemon.json，失败自动恢复。
+//! 发起时完成全部校验，写入前重新校验服务状态与 daemon.json，失败自动恢复。
 
 use std::time::{Duration, Instant};
 
@@ -22,7 +22,7 @@ use crate::ssh::sftp::client;
 use crate::ssh::sftp::path::shell_quote;
 use crate::ssh::state::AppState;
 
-/// 预览时确认过的系统操作。执行前据此重新校验，不信任前端回传的脚本。
+/// 发起时生成的系统操作载荷。写入前据此重新校验，不信任前端回传的脚本。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemPayload {
@@ -32,7 +32,7 @@ pub struct SystemPayload {
     pub display: String,
     /// 已确认的变更项，例如 `registry-mirrors`；审计只记键名，不记值。
     pub changed: Vec<String>,
-    /// 预览时的输入参数；服务操作存 `{ "active": bool }`，daemon 更新存原始合并输入。
+    /// 发起时的输入参数；服务操作存 `{ "active": bool }`，daemon 更新存原始合并输入。
     pub request: serde_json::Value,
 }
 
@@ -511,7 +511,7 @@ struct Plan {
     backup: Option<String>,
 }
 
-/// 预览时的决定在执行前重新核对；这一步失败说明什么都没做，不落审计。
+/// 发起时的决定在写入前重新核对；这一步失败说明什么都没做，不落审计。
 async fn prepare(
     handle: &Handle<ClientHandler>,
     payload: &SystemPayload,
@@ -526,7 +526,7 @@ async fn prepare(
                 .and_then(|value| value.as_bool())
                 .unwrap_or(false);
             if service_active(handle).await? != expected {
-                return Err(SshError::docker_failed("服务状态已变化，请重新发起预览"));
+                return Err(SshError::docker_failed("服务状态已变化，请刷新后重试"));
             }
             on_line("正在请求系统授权…");
             Ok(Plan {

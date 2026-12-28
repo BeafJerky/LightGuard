@@ -1,6 +1,7 @@
 import { APP_VERSION, isCloseBehavior, isDesktopBarMode, isDesktopDockMode } from './data';
 import { normalizeAlertSettings } from './alerts/settings';
 import { normalizeUpdateSource } from './updater/source';
+import { isOverviewSort, normalizeIdList } from './overviewSort';
 import type {
   AppSettings,
   AuthKind,
@@ -154,6 +155,9 @@ function normalizeSettings(value: unknown): BackupSettings {
     desktopDockAutoHide: readBool(value, 'desktopDockAutoHide', false),
     alerts: normalizeAlertSettings(value.alerts),
     updateSource: normalizeUpdateSource(value.updateSource),
+    overviewSort: isOverviewSort(value.overviewSort) ? value.overviewSort : 'auto',
+    overviewOrder: normalizeIdList(value.overviewOrder),
+    monitoredServerIds: normalizeIdList(value.monitoredServerIds),
   };
 }
 

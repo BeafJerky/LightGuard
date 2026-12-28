@@ -12,6 +12,7 @@ import AddServerWizard from './product/AddServerWizard.vue';
 import AlertsPage from './product/alerts/AlertsPage.vue';
 import ConnectionsPage from './product/ConnectionsPage.vue';
 import ConsoleShell from './product/ConsoleShell.vue';
+import MonitorPage from './product/MonitorPage.vue';
 import OverviewPage from './product/OverviewPage.vue';
 import SettingsPage from './product/SettingsPage.vue';
 import UiHost from './product/UiHost.vue';
@@ -20,6 +21,7 @@ import { syncAutostart } from './product/desktop/autostart';
 import WindowFrame from './WindowFrame.vue';
 import ThemeSwitchOverlay from './ThemeSwitchOverlay.vue';
 import { backendAvailable, findServer, restartLiveUpdates, state, stopLiveUpdates } from './product/store';
+import { restartMonitor, startMonitor, stopMonitor } from './product/monitor';
 import { navigateTo, route, routeTitle, startRouter } from './product/router';
 import { startUpdateWatcher, updateController } from './product/updater';
 import { syncAppIcons } from './product/osIcon';
@@ -75,6 +77,7 @@ let stopUpdateWatcher: (() => void) | undefined;
 
 onMounted(() => {
   restartLiveUpdates();
+  startMonitor();
   if (!backendAvailable) return;
   void syncAutostart();
   stopUpdateWatcher = startUpdateWatcher(updateController);
@@ -82,12 +85,18 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopLiveUpdates();
+  stopMonitor();
   stopUpdateWatcher?.();
 });
 
 watch(
   () => [state.settings.autoRefresh, state.settings.interval],
   () => restartLiveUpdates(),
+);
+
+watch(
+  () => state.settings.interval,
+  () => restartMonitor(),
 );
 </script>
 
@@ -99,6 +108,7 @@ watch(
         <ServerDesktop v-if="desktopServer" :key="desktopServer.id" :server="desktopServer" />
         <ConsoleShell v-else>
           <OverviewPage v-if="page === 'overview'" />
+          <MonitorPage v-else-if="page === 'monitor'" />
           <AlertsPage v-else-if="page === 'alerts'" />
           <ConnectionsPage v-else-if="page === 'connections'" />
           <SettingsPage v-else />

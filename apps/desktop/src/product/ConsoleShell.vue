@@ -13,12 +13,14 @@ import { APP_VERSION } from './data';
 import BrandMark from './BrandMark.vue';
 import { navigate, route } from './router';
 import { backendAvailable, fleet, setTheme, state, tickAll, unreadEvents } from './store';
+import { monitoredServers } from './monitor';
 import { alertsState, loadAlerts, subscribeAlerts } from './alerts/store';
 import { openWizard, toast } from './ui';
 import { isFullscreen, toggleFullscreen } from '../windowState';
 
 const navItems = [
   { name: 'overview' as const, label: '服务器总览', icon: 'dashboard', href: '#/overview' },
+  { name: 'monitor' as const, label: '监控', icon: 'monitor', href: '#/monitor' },
   { name: 'alerts' as const, label: '告警', icon: 'bell', href: '#/alerts' },
   { name: 'connections' as const, label: '连接记录', icon: 'activity', href: '#/connections' },
   { name: 'settings' as const, label: '设置', icon: 'sliders', href: '#/settings' },
@@ -168,6 +170,16 @@ watch(workspaceOpen, async (open) => {
 });
 
 const pageMeta = computed(() => {
+  if (route.value.name === 'monitor') {
+    const alive = monitoredServers.value.filter(
+      (server) => server.status === 'online' || server.status === 'warning',
+    ).length;
+    return {
+      eyebrow: 'WORKSPACE / MONITORING',
+      title: '监控',
+      subtitle: `${monitoredServers.value.length} 台监控中 · ${alive} 台在线`,
+    };
+  }
   if (route.value.name === 'alerts') {
     return {
       eyebrow: 'WORKSPACE / ALERTS',
@@ -404,7 +416,7 @@ function onThemeSelect(key: string) {
             <template #icon><LgIcon name="refresh" :size="14" /></template>
             刷新状态
           </LgButton>
-          <LgButton type="primary" size="small" @click="openWizard">
+          <LgButton v-if="route.name !== 'monitor'" type="primary" size="small" @click="openWizard">
             <template #icon><LgIcon name="plus" :size="15" /></template>
             添加服务器
           </LgButton>

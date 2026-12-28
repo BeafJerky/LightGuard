@@ -263,6 +263,8 @@ export interface AlertSettings {
   perServer: Record<string, AlertRuleOverride>;
 }
 
+export type OverviewSort = 'auto' | 'manual' | 'name' | 'cpu' | 'latency';
+
 export interface AppSettings {
   interval: number;
   autoRefresh: boolean;
@@ -280,6 +282,9 @@ export interface AppSettings {
   alerts: AlertSettings;
   updateSource: string;
   logsSeenAt: number;
+  overviewSort: OverviewSort;
+  overviewOrder: string[];
+  monitoredServerIds: string[];
 }
 
 export type BackupSettings = Omit<AppSettings, 'autostart' | 'logsSeenAt'>;
@@ -304,7 +309,7 @@ export interface PersistedState {
   backup: BackupSummary | null;
 }
 
-export type RouteName = 'overview' | 'connections' | 'settings' | 'desktop' | 'alerts';
+export type RouteName = 'overview' | 'monitor' | 'connections' | 'settings' | 'desktop' | 'alerts';
 
 export type SettingsTab = 'appearance' | 'general' | 'security' | 'alerts' | 'data';
 

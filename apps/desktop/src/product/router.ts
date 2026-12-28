@@ -4,6 +4,7 @@ import type { Route, RouteName, SettingsTab } from './types';
 // 控制台页面的中文标题唯一来源；`desktop` 由服务器名单独拼装，不在此表中。
 export const ROUTE_TITLES: Record<Exclude<RouteName, 'desktop'>, string> = {
   overview: '服务器总览',
+  monitor: '监控',
   alerts: '告警中心',
   connections: '连接记录',
   settings: '设置',
@@ -38,6 +39,7 @@ function parseHash(hash: string): Route {
       }
     });
   if (parts[0] === 'connections') return { name: 'connections' };
+  if (parts[0] === 'monitor') return { name: 'monitor' };
   if (parts[0] === 'alerts') {
     return { name: 'alerts', tab: parts[1] === 'audit' ? 'audit' : 'alerts' };
   }

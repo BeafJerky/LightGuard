@@ -40,6 +40,7 @@ import {
   type StoredState,
 } from './persistence';
 import { normalizeUpdateSource } from './updater/source';
+import { isOverviewSort, normalizeIdList } from './overviewSort';
 import type {
   AppSettings,
   BackupConnection,
@@ -78,6 +79,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   alerts: DEFAULT_ALERT_SETTINGS,
   updateSource: 'auto',
   logsSeenAt: 0,
+  overviewSort: 'auto',
+  overviewOrder: [],
+  monitoredServerIds: [],
 };
 
 export const DEFAULT_THEMES: ThemeChoices = {
@@ -128,6 +132,11 @@ function readSettings(value: unknown): AppSettings {
       typeof raw.logsSeenAt === 'number' && Number.isFinite(raw.logsSeenAt) && raw.logsSeenAt > 0
         ? raw.logsSeenAt
         : DEFAULT_SETTINGS.logsSeenAt,
+    overviewSort: isOverviewSort(raw.overviewSort)
+      ? raw.overviewSort
+      : DEFAULT_SETTINGS.overviewSort,
+    overviewOrder: normalizeIdList(raw.overviewOrder),
+    monitoredServerIds: normalizeIdList(raw.monitoredServerIds),
   };
 }
 
@@ -548,7 +557,19 @@ export async function connectAndAdd(
   return { server, result, credentialsSaved };
 }
 
-export async function refreshServer(id: string): Promise<Server | null> {
+const refreshTasks = new Map<string, Promise<Server | null>>();
+
+export function refreshServer(id: string): Promise<Server | null> {
+  const existing = refreshTasks.get(id);
+  if (existing) return existing;
+  const task = refreshServerNow(id).finally(() => {
+    refreshTasks.delete(id);
+  });
+  refreshTasks.set(id, task);
+  return task;
+}
+
+async function refreshServerNow(id: string): Promise<Server | null> {
   const server = findServer(id);
   if (!server) return null;
   const before = serverMetaFingerprint(server);
@@ -822,6 +843,14 @@ export async function disconnectServer(id: string) {
 export async function removeServer(id: string) {
   const index = state.servers.findIndex((server) => server.id === id);
   if (index >= 0) state.servers.splice(index, 1);
+  const overviewOrder = state.settings.overviewOrder.filter((item) => item !== id);
+  const monitoredServerIds = state.settings.monitoredServerIds.filter((item) => item !== id);
+  if (
+    overviewOrder.length !== state.settings.overviewOrder.length ||
+    monitoredServerIds.length !== state.settings.monitoredServerIds.length
+  ) {
+    updateSettings({ overviewOrder, monitoredServerIds });
+  }
   forgetPersistedServer(id);
   if (!ssh.available) return;
   try {

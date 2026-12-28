@@ -28,8 +28,6 @@ const config = ref<RegistryConfig | null>(null);
 const loading = ref(false);
 const loadError = ref('');
 const localError = ref('');
-// 预览请求在飞：此时保存/关闭都必须锁住，否则会叠加预览或关掉面板后仍弹出预览框。
-const asking = ref(false);
 // 读取请求序号：慢响应不能覆盖后发起的读取，也不能冲掉用户已经输入的内容。
 let seq = 0;
 
@@ -61,21 +59,19 @@ const systemServer = {
 };
 
 const {
-  preview: systemPreview,
+  modal: systemModal,
   busy: systemBusy,
   progress: systemProgress,
   error: systemError,
   errorCode,
   done: systemDone,
-  spent: systemSpent,
   authOpen: authVisible,
   authMessage,
   authError,
   authBusy,
   failures: authFailures,
-  ask: askSystem,
+  run: runSystem,
   submit: submitPassword,
-  confirm: confirmSystem,
   close: closeSystemState,
 } = useDockerSystem(systemServer);
 
@@ -179,7 +175,7 @@ watch(
 );
 
 function requestClose(): void {
-  if (systemBusy.value || asking.value) return;
+  if (systemBusy.value) return;
   emit('close');
 }
 
@@ -233,29 +229,20 @@ function draft() {
 }
 
 async function save(): Promise<void> {
-  if (!config.value || loading.value || systemBusy.value || asking.value) return;
+  if (!config.value || loading.value || systemBusy.value) return;
   localError.value = '';
   const value = draft();
   if (value.errors.length > 0) {
     localError.value = value.errors[0];
     return;
   }
-  let ready = false;
-  asking.value = true;
-  try {
-    ready = await askSystem({ kind: 'daemon.update', payload: { ...value.payload } });
-  } finally {
-    asking.value = false;
-  }
-  if (!ready && !authVisible.value) {
-    localError.value = systemError.value || '无法生成配置预览';
-    // daemon.json 在别处被改坏时只刷新只读状态，保留用户已输入的列表与代理表单。
-    if (errorCode.value === 'DAEMON_INVALID') void reloadConfig();
-  }
+  await runSystem({ kind: 'daemon.update', payload: { ...value.payload } });
 }
 
 function finishSystem(): void {
   const finished = systemDone.value;
+  const failureMessage = systemError.value;
+  const failureCode = errorCode.value;
   closeSystemState();
   if (finished?.result === 'success') {
     if (props.mode === 'mirrors') writeNotes(props.server.id);
@@ -263,16 +250,18 @@ function finishSystem(): void {
       title: '已应用并重启 Docker',
       message:
         props.mode === 'mirrors'
-          ? '加速源已写入 daemon.json，可在预览日志中确认结果。'
-          : '代理配置已写入 daemon.json，可在预览日志中确认结果。',
+          ? '加速源已写入 daemon.json，可在执行输出中确认结果。'
+          : '代理配置已写入 daemon.json，可在执行输出中确认结果。',
       tone: 'success',
     });
-    // 父组件把 applied 映射为关闭面板：同一件事只发一次。
     emit('applied');
     return;
   }
   if (finished?.result === 'failed') {
     localError.value = finished.message || '配置应用失败，请检查 daemon.json 与 Docker 服务状态。';
+  } else if (failureMessage) {
+    localError.value = failureMessage;
+    if (failureCode === 'DAEMON_INVALID') void reloadConfig();
   }
 }
 </script>
@@ -291,7 +280,7 @@ function finishSystem(): void {
             type="button"
             class="lgdocker-btn is-small"
             :aria-label="`关闭${title}`"
-            :disabled="systemBusy || asking"
+            :disabled="systemBusy"
             @click="requestClose"
           >
             <LgIcon name="x" :size="13" />
@@ -486,7 +475,7 @@ function finishSystem(): void {
                 {{ localError || systemError }}
               </p>
               <p class="lgdocker-muted">
-                账号密码会编码进代理地址；预览与审计只展示脱敏结果。
+                账号密码会编码进代理地址；执行输出与审计只展示脱敏结果。
               </p>
             </template>
           </template>
@@ -499,7 +488,7 @@ function finishSystem(): void {
           <button
             type="button"
             class="lgdocker-btn"
-            :disabled="systemBusy || asking"
+            :disabled="systemBusy"
             @click="requestClose"
           >
             取消
@@ -507,24 +496,22 @@ function finishSystem(): void {
           <button
             type="button"
             class="lgdocker-btn is-primary"
-            :disabled="!config || invalid || loading || systemBusy || asking"
+            :disabled="!config || invalid || loading || systemBusy"
             @click="save()"
           >
-            {{ asking ? '正在生成预览…' : systemBusy ? '处理中…' : '保存并重启 Docker' }}
+            {{ systemBusy ? '处理中…' : '保存并重启 Docker' }}
           </button>
         </footer>
       </section>
     </div>
 
     <DockerActionDialog
-      v-if="systemPreview"
-      :preview="systemPreview"
+      v-if="systemModal && (systemBusy || systemDone || systemError)"
+      :modal="systemModal"
       :busy="systemBusy"
       :progress="systemProgress"
       :error="systemError"
       :done="systemDone"
-      :spent="systemSpent"
-      @confirm="confirmSystem()"
       @close="finishSystem"
     />
 

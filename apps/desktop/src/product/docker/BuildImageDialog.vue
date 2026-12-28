@@ -94,7 +94,7 @@ function submit(): void {
         <button type="button" class="lgdocker-btn" @click="emit('close')">取消</button>
         <button type="button" class="lgdocker-btn is-primary" @click="submit()">
           <LgIcon name="play" :size="13" />
-          预览并构建
+          构建
         </button>
       </footer>
     </section>

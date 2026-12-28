@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
+import { onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import { LgIcon } from '@lightguard/lightui';
 import type { Server } from '../types';
 import { toast } from '../ui';
-import { openPermitPanel, permitOf } from '../guard/store';
 import OverviewPage from './OverviewPage.vue';
 import ContainersPage from './ContainersPage.vue';
 import ComposePage from './ComposePage.vue';
@@ -13,7 +12,7 @@ import RegistryPage from './RegistryPage.vue';
 import VolumesPage from './VolumesPage.vue';
 import './docker.css';
 
-const props = defineProps<{ server: Server }>();
+defineProps<{ server: Server }>();
 
 type PageKey =
   | 'overview'
@@ -47,7 +46,6 @@ const root = ref<HTMLElement | null>(null);
 // 因此把根节点提供给子页面做 Teleport 目标。
 provide('lg:docker-root', root);
 const narrow = ref(false);
-const locked = computed(() => permitOf(props.server.id).locked);
 let observer: ResizeObserver | null = null;
 
 onMounted(() => {
@@ -88,15 +86,9 @@ function select(item: NavItem) {
           <em v-if="item.soon">后续开放</em>
         </button>
       </nav>
-      <p class="lgdocker-nav__foot">Docker 只读采集<br />写操作需先解锁</p>
     </aside>
 
     <main class="lgdocker-main">
-      <div v-if="locked" class="lgdocker-lockbar" role="status">
-        <LgIcon name="lock" :size="15" />
-        <span>当前服务器已锁定，仅可查看。解锁后可执行 Docker 写操作。</span>
-        <button type="button" class="lgdocker-btn is-small" @click="openPermitPanel()">解锁</button>
-      </div>
       <OverviewPage v-if="page === 'overview'" :server="server" />
       <ContainersPage v-else-if="page === 'containers'" :server="server" />
       <ComposePage v-else-if="page === 'compose'" :server="server" />

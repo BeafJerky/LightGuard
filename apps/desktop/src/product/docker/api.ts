@@ -171,18 +171,6 @@ export interface ImageUpdateStatus {
   message: string;
 }
 
-export interface DockerPreview {
-  previewId: string;
-  kind: string;
-  operation: string;
-  target: string;
-  impact: string;
-  rollback: string;
-  irreversible: boolean;
-  expiresAtMs: number;
-  details: string[];
-}
-
 export interface DockerWriteResult {
   auditId: number;
   target: string;
@@ -316,12 +304,15 @@ export interface DockerApi {
   ): Promise<DockerWriteResult>;
   registrySearch(serverId: string, term: string, limit?: number): Promise<RegistrySearchItem[]>;
   registryTags(serverId: string, repo: string): Promise<RegistryTags>;
-  writePreview(serverId: string, input: DockerWriteInput): Promise<DockerPreview>;
-  writeExecute(previewId: string, onLine: (line: string) => void): Promise<DockerWriteResult>;
+  writeExecute(
+    serverId: string,
+    input: DockerWriteInput,
+    onLine: (line: string) => void,
+  ): Promise<DockerWriteResult>;
   writeCancel(serverId: string): Promise<boolean>;
-  systemPreview(serverId: string, input: DockerSystemInput, password?: string): Promise<DockerPreview>;
   systemExecute(
-    previewId: string,
+    serverId: string,
+    input: DockerSystemInput,
     password?: string,
     onLine?: (line: string) => void,
   ): Promise<DockerWriteResult>;
@@ -443,30 +434,24 @@ export function createTauriDockerApi(): DockerApi {
     registryTags(serverId, repo) {
       return call('docker_registry_tags', { serverId, repo });
     },
-    writePreview(serverId, input) {
-      return call('docker_write_preview', { serverId, input });
-    },
-    async writeExecute(previewId, onLine) {
+    async writeExecute(serverId, input, onLine) {
       const { Channel } = await import('@tauri-apps/api/core');
       const channel = new Channel<{ line: string }>();
       channel.onmessage = (event) => {
         if (event.line) onLine(event.line);
       };
-      return call('docker_write_execute', { previewId, onEvent: channel });
+      return call('docker_write_execute', { serverId, input, onEvent: channel });
     },
     writeCancel(serverId) {
       return call('docker_write_cancel', { serverId });
     },
-    systemPreview(serverId, input, password) {
-      return call('docker_system_preview', { serverId, input, password });
-    },
-    async systemExecute(previewId, password, onLine) {
+    async systemExecute(serverId, input, password, onLine) {
       const { Channel } = await import('@tauri-apps/api/core');
       const channel = new Channel<{ line: string }>();
       channel.onmessage = (event) => {
         if (event.line) onLine?.(event.line);
       };
-      return call('docker_system_execute', { previewId, password, onEvent: channel });
+      return call('docker_system_execute', { serverId, input, password, onEvent: channel });
     },
     sudoStatus(serverId) {
       return call('docker_sudo_status', { serverId });
@@ -529,10 +514,8 @@ export function createUnsupportedDockerApi(): DockerApi {
     registryLogout: reject,
     registrySearch: reject,
     registryTags: reject,
-    writePreview: reject,
     writeExecute: reject,
     writeCancel: reject,
-    systemPreview: reject,
     systemExecute: reject,
     sudoStatus: reject,
     openContainerTerminal: reject,

@@ -4,7 +4,6 @@ import { LgIcon } from '@lightguard/lightui';
 import type { Server } from '../types';
 import { toSshError } from '../ssh';
 import { toast } from '../ui';
-import { openPermitPanel, permitOf } from '../guard/store';
 import { dockerApi, type DockerNetworkSummary } from './api';
 import { useDockerWrite } from './useDockerAction';
 import DockerActionDialog from './DockerActionDialog.vue';
@@ -21,18 +20,17 @@ const drivers = ['bridge', 'host', 'overlay', 'macvlan', 'ipvlan', 'none'];
 
 const action = useDockerWrite(props.server);
 const {
-  preview: actionPreview,
+  modal: actionModal,
   busy: actionBusy,
   progress: actionProgress,
   error: actionError,
   done: actionDone,
-  spent: actionSpent,
-  ask: askAction,
-  confirm: confirmAction,
+  run,
+  askConfirm,
+  confirm,
   close: closeActionState,
 } = action;
 
-const locked = computed(() => permitOf(props.server.id).locked);
 const summary = computed(() => `共 ${rows.value.length} 个网络`);
 const builtin = (value: string) => ['bridge', 'host', 'none'].includes(value);
 
@@ -50,47 +48,42 @@ async function load(): Promise<void> {
 }
 
 async function askCreate(): Promise<void> {
-  if (locked.value) {
-    openPermitPanel();
-    return;
-  }
   const value = name.value.trim();
   if (!value) {
     error.value = '请输入网络名';
     return;
   }
-  await askAction({ kind: 'network.create', target: value, payload: { driver: driver.value } });
-}
-
-async function askRemove(row: DockerNetworkSummary): Promise<void> {
-  if (locked.value) {
-    openPermitPanel();
-    return;
-  }
-  await askAction({ kind: 'network.remove', target: row.name });
-}
-
-async function askPrune(): Promise<void> {
-  if (locked.value) {
-    openPermitPanel();
-    return;
-  }
-  await askAction({ kind: 'network.prune', target: '' });
-}
-
-async function confirm(): Promise<void> {
-  const result = await confirmAction();
-  if (result) {
-    toast({ title: '网络操作完成', message: result.message, tone: 'success' });
-  }
-}
-
-async function close(): Promise<void> {
-  const hadDone = Boolean(actionDone.value);
-  closeActionState();
-  if (hadDone) {
+  const outcome = await run({ kind: 'network.create', target: value, payload: { driver: driver.value } });
+  if (!outcome) {
+    toast({ title: '无法创建网络', message: actionError.value, tone: 'error' });
+  } else if (outcome.result === 'success') {
+    toast({ title: '网络已创建', message: outcome.message, tone: 'success' });
     name.value = '';
     await load();
+  } else {
+    toast({ title: '创建失败', message: outcome.message, tone: 'error' });
+  }
+}
+
+function askRemove(row: DockerNetworkSummary): void {
+  askConfirm({ kind: 'network.remove', target: row.name }, row.name);
+}
+
+function askPrune(): void {
+  askConfirm({ kind: 'network.prune', target: '' }, '未使用网络');
+}
+
+async function confirmAction(): Promise<void> {
+  await confirm();
+}
+
+function close(): void {
+  const finished = actionDone.value;
+  closeActionState();
+  if (finished?.result === 'success') {
+    toast({ title: '网络操作完成', message: finished.message, tone: 'success' });
+    name.value = '';
+    void load();
   }
 }
 
@@ -151,15 +144,14 @@ onMounted(load);
       </article>
     </div>
 
-    <Teleport v-if="actionPreview && dockerRoot" :to="dockerRoot">
+    <Teleport v-if="actionModal && dockerRoot" :to="dockerRoot">
       <DockerActionDialog
-        :preview="actionPreview"
+        :modal="actionModal"
         :busy="actionBusy"
         :progress="actionProgress"
         :error="actionError"
         :done="actionDone"
-        :spent="actionSpent"
-        @confirm="confirm()"
+        @confirm="confirmAction()"
         @close="close()"
       />
     </Teleport>

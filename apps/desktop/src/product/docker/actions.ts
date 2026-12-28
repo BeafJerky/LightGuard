@@ -39,8 +39,35 @@ export function containerActions(state: string): ActionOption[] {
   ];
 }
 
-/** 预览倒计时按整秒向上取整；已过期或时间戳非法时为 0。 */
-export function remainingSeconds(expiresAtMs: number, nowMs: number): number {
-  if (!Number.isFinite(expiresAtMs)) return 0;
-  return Math.max(0, Math.ceil((expiresAtMs - nowMs) / 1000));
+const WRITE_TITLES: Record<string, string> = {
+  'container.start': '启动容器',
+  'container.stop': '停止容器',
+  'container.restart': '重启容器',
+  'container.remove': '删除容器',
+  'container.create': '新建容器',
+  'image.pull': '拉取镜像',
+  'image.remove': '删除镜像',
+  'image.push': '推送镜像',
+  'image.prune': '清理悬空镜像',
+  'image.import': '导入镜像',
+  'image.build': '构建镜像',
+  'compose.start': '启动 Compose 项目',
+  'compose.stop': '停止 Compose 项目',
+  'network.create': '创建网络',
+  'network.remove': '删除网络',
+  'network.prune': '清理未使用网络',
+  'volume.create': '创建数据卷',
+  'volume.remove': '删除数据卷',
+  'volume.prune': '清理未使用数据卷',
+  'service.start': '启动 Docker 服务',
+  'service.stop': '停止 Docker 服务',
+  'daemon.update': '更新 Docker 配置',
+};
+
+export function writeTitle(kind: string): string {
+  return WRITE_TITLES[kind] ?? 'Docker 操作';
+}
+
+export function writeConfirmLabel(kind: string): string {
+  return kind.endsWith('.prune') ? '清理' : '删除';
 }

@@ -111,6 +111,7 @@ async function runAction(row: DockerContainer, kind: ContainerMenuKind): Promise
     openContainerTerminal(row);
     return;
   }
+  if (actionBusy.value) return;
   if (kind === 'container.remove') {
     const label = row.name
       ? `${row.name}（${row.shortId || row.id.slice(0, 12)}）`
@@ -161,6 +162,7 @@ function openDetailTerminal(detail: DockerContainerDetail): void {
 }
 
 async function onCreate(payload: Record<string, unknown>): Promise<void> {
+  if (actionBusy.value) return;
   createOpen.value = false;
   reportOutcome(await runActionWrite({ kind: 'container.create', target: '', payload }));
 }
@@ -243,6 +245,7 @@ onMounted(load);
         :key="row.id"
         :row="row"
         :active="selected?.id === row.id"
+        :busy="actionBusy"
         @detail="selected = $event"
         @action="runAction"
       />

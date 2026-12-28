@@ -48,6 +48,7 @@ async function load(): Promise<void> {
 }
 
 async function askCreate(): Promise<void> {
+  if (actionBusy.value) return;
   const value = name.value.trim();
   if (!value) {
     error.value = '请输入网络名';
@@ -66,10 +67,12 @@ async function askCreate(): Promise<void> {
 }
 
 function askRemove(row: DockerNetworkSummary): void {
+  if (actionBusy.value) return;
   askConfirm({ kind: 'network.remove', target: row.name }, row.name);
 }
 
 function askPrune(): void {
+  if (actionBusy.value) return;
   askConfirm({ kind: 'network.prune', target: '' }, '未使用网络');
 }
 
@@ -111,8 +114,8 @@ onMounted(load);
       <select v-model="driver" class="lgdocker-select" aria-label="网络驱动">
         <option v-for="item in drivers" :key="item" :value="item">{{ item }}</option>
       </select>
-      <button type="button" class="lgdocker-btn" @click="askCreate()">创建网络</button>
-      <button type="button" class="lgdocker-btn" @click="askPrune()">清理未使用</button>
+      <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="askCreate()">创建网络</button>
+      <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="askPrune()">清理未使用</button>
     </div>
 
     <div v-if="loading" class="lgdocker-empty">正在读取网络…</div>
@@ -135,7 +138,7 @@ onMounted(load);
           <button
             type="button"
             class="lgdocker-btn"
-            :disabled="row.containers.length > 0 || builtin(row.name)"
+            :disabled="actionBusy || row.containers.length > 0 || builtin(row.name)"
             @click="askRemove(row)"
           >
             删除

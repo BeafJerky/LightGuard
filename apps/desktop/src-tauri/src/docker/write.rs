@@ -246,6 +246,27 @@ pub fn resolve_image<'a>(reference: &str, rows: &'a [DockerImage]) -> Option<&'a
     })
 }
 
+/// 容器操作与当前状态是否冲突：运行中不接受 start/remove，未运行不接受 stop/restart。
+fn container_state_conflict(kind: &str, state: &str) -> Option<&'static str> {
+    let running = matches!(state, "running" | "paused" | "restarting");
+    match kind {
+        "container.start" if running => Some("容器已在运行"),
+        "container.stop" | "container.restart" if !running => Some("容器未运行"),
+        "container.remove" if running => Some("请先停止容器再删除"),
+        _ => None,
+    }
+}
+
+/// 镜像删除的目标校验：必须存在且没有被任何容器引用，返回冻结的全 ID。
+fn image_remove_target(reference: &str, rows: &[DockerImage]) -> Result<String, SshError> {
+    let image = resolve_image(reference, rows)
+        .ok_or_else(|| SshError::docker_failed("镜像不存在或已变化"))?;
+    if image.containers > 0 {
+        return Err(SshError::docker_failed("镜像正在被容器使用，无法删除"));
+    }
+    Ok(image.id.clone())
+}
+
 /// 执行前：先把目标的实时状态读回来做全量校验，再把"冻结"的执行依据交给调用方。
 pub async fn prepare(
     handle: &Handle<ClientHandler>,
@@ -277,23 +298,8 @@ pub async fn prepare(
                 .iter()
                 .find(|row| row.id == container_id)
                 .ok_or_else(|| SshError::docker_failed("容器不存在或已变化"))?;
-            match input.kind.as_str() {
-                "container.start"
-                    if matches!(row.state.as_str(), "running" | "paused" | "restarting") =>
-                {
-                    return Err(SshError::docker_failed("容器已在运行"))
-                }
-                "container.stop" | "container.restart"
-                    if !matches!(row.state.as_str(), "running" | "paused" | "restarting") =>
-                {
-                    return Err(SshError::docker_failed("容器未运行"))
-                }
-                "container.remove"
-                    if matches!(row.state.as_str(), "running" | "paused" | "restarting") =>
-                {
-                    return Err(SshError::docker_failed("请先停止容器再删除"))
-                }
-                _ => {}
+            if let Some(conflict) = container_state_conflict(&input.kind, &row.state) {
+                return Err(SshError::docker_failed(conflict));
             }
             let name = if row.name.is_empty() {
                 row.short_id.clone()
@@ -423,16 +429,8 @@ pub async fn prepare(
             }
             let rows = parse::images(&output.stdout_text());
             // 把校验时看到的镜像冻结成全 ID：执行时标签再被重指向也只删这一张。
-            let image = resolve_image(&reference, &rows)
-                .ok_or_else(|| SshError::docker_failed("镜像不存在或已变化"))?;
-            if image.containers > 0 {
-                return Err(SshError::docker_failed("镜像正在被容器使用，无法删除"));
-            }
-            (
-                reference.clone(),
-                image.id.clone(),
-                serde_json::json!({}),
-            )
+            let target = image_remove_target(&reference, &rows)?;
+            (reference.clone(), target, serde_json::json!({}))
         }
         "compose.start" | "compose.stop" => {
             let name = validate::docker_name(&input.target, "Compose 项目名")?;
@@ -948,18 +946,8 @@ async fn verify_target(
         if id.trim() != payload.target {
             return Err(SshError::docker_failed("目标已变化，请刷新后重试"));
         }
-        let running = matches!(status.trim(), "running" | "paused" | "restarting");
-        match payload.kind.as_str() {
-            "container.start" if running => {
-                return Err(SshError::docker_failed("容器已在运行"))
-            }
-            "container.stop" | "container.restart" if !running => {
-                return Err(SshError::docker_failed("容器未运行"))
-            }
-            "container.remove" if running => {
-                return Err(SshError::docker_failed("请先停止容器再删除"))
-            }
-            _ => {}
+        if let Some(conflict) = container_state_conflict(&payload.kind, status.trim()) {
+            return Err(SshError::docker_failed(conflict));
         }
         return Ok(());
     }
@@ -981,12 +969,7 @@ async fn verify_target(
     }
     let rows = parse::images(&output.stdout_text());
     // payload.target 已是校验时冻结的镜像全 ID。
-    let Some(image) = resolve_image(&payload.target, &rows) else {
-        return Err(SshError::docker_failed("镜像不存在或已变化"));
-    };
-    if image.containers > 0 {
-        return Err(SshError::docker_failed("镜像正在被容器使用，无法删除"));
-    }
+    image_remove_target(&payload.target, &rows)?;
     Ok(())
 }
 
@@ -1118,6 +1101,109 @@ mod tests {
             action_script(&image_payload("image.prune", "", serde_json::json!({}))),
             "docker image prune -f"
         );
+    }
+
+    #[test]
+    fn container_state_conflicts_match_kind() {
+        for state in ["running", "paused", "restarting"] {
+            assert_eq!(
+                container_state_conflict("container.start", state),
+                Some("容器已在运行")
+            );
+            assert_eq!(
+                container_state_conflict("container.remove", state),
+                Some("请先停止容器再删除")
+            );
+            assert_eq!(container_state_conflict("container.stop", state), None);
+            assert_eq!(container_state_conflict("container.restart", state), None);
+        }
+        for state in ["exited", "created"] {
+            assert_eq!(container_state_conflict("container.start", state), None);
+            assert_eq!(
+                container_state_conflict("container.stop", state),
+                Some("容器未运行")
+            );
+            assert_eq!(
+                container_state_conflict("container.restart", state),
+                Some("容器未运行")
+            );
+            assert_eq!(container_state_conflict("container.remove", state), None);
+        }
+    }
+
+    fn image_row(id: &str, containers: i64) -> DockerImage {
+        DockerImage {
+            id: id.to_string(),
+            short_id: id.chars().take(12).collect(),
+            repo: "nginx".to_string(),
+            tags: vec!["latest".to_string()],
+            size: "10MB".to_string(),
+            created_at: "2026-01-01".to_string(),
+            containers,
+            dangling: false,
+        }
+    }
+
+    #[test]
+    fn image_remove_rejects_images_in_use() {
+        let rows = vec![image_row("0123456789abcdef", 1)];
+        let error = image_remove_target("nginx:latest", &rows).unwrap_err();
+        assert_eq!(error.code, "DOCKER_FAILED");
+        assert_eq!(error.message, "镜像正在被容器使用，无法删除");
+    }
+
+    #[test]
+    fn image_remove_accepts_available_images_and_rejects_unknown_ones() {
+        let rows = vec![image_row("0123456789abcdef", 0)];
+        assert_eq!(
+            image_remove_target("nginx:latest", &rows).unwrap(),
+            "0123456789abcdef"
+        );
+        assert_eq!(
+            image_remove_target("0123456789abcdef", &rows).unwrap(),
+            "0123456789abcdef"
+        );
+        let error = image_remove_target("missing:latest", &rows).unwrap_err();
+        assert_eq!(error.code, "DOCKER_FAILED");
+        assert_eq!(error.message, "镜像不存在或已变化");
+    }
+
+    #[test]
+    fn rollback_plan_covers_reversible_ops() {
+        assert_eq!(
+            rollback_plan("docker.container.start"),
+            Some(("stop", "docker.container.stop"))
+        );
+        assert_eq!(
+            rollback_plan("docker.container.stop"),
+            Some(("start", "docker.container.start"))
+        );
+        assert_eq!(
+            rollback_plan("docker.compose.start"),
+            Some(("stop", "docker.compose.stop"))
+        );
+        assert_eq!(
+            rollback_plan("docker.compose.stop"),
+            Some(("start", "docker.compose.start"))
+        );
+        assert_eq!(
+            rollback_plan("docker.network.create"),
+            Some(("remove", "docker.network.remove"))
+        );
+        assert_eq!(
+            rollback_plan("docker.volume.create"),
+            Some(("remove", "docker.volume.remove"))
+        );
+        for op in [
+            "docker.container.restart",
+            "docker.container.remove",
+            "docker.image.pull",
+            "docker.image.remove",
+            "",
+            "unknown",
+        ] {
+            assert_eq!(rollback_plan(op), None, "unexpected rollback for {op}");
+        }
     }
 
     #[test]

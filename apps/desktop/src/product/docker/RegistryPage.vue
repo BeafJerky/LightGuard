@@ -270,6 +270,7 @@ function closePull(): void {
 }
 
 async function startPull(): Promise<void> {
+  if (actionBusy.value) return;
   if (!pullName.value) return;
   const reference = pullRef.value;
   pullOpen.value = false;
@@ -666,7 +667,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
           </div>
           <footer class="lgdocker-modal__foot">
             <button type="button" class="lgdocker-btn" @click="closePull">取消</button>
-            <button type="submit" class="lgdocker-btn is-primary">检查并拉取</button>
+            <button type="submit" class="lgdocker-btn is-primary" :disabled="actionBusy">检查并拉取</button>
           </footer>
         </form>
       </div>

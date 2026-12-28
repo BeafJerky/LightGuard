@@ -45,6 +45,7 @@ async function load(): Promise<void> {
 }
 
 async function askCreate(): Promise<void> {
+  if (actionBusy.value) return;
   const value = name.value.trim();
   if (!value) {
     error.value = '请输入数据卷名';
@@ -63,10 +64,12 @@ async function askCreate(): Promise<void> {
 }
 
 function askRemove(row: DockerVolumeSummary): void {
+  if (actionBusy.value) return;
   askConfirm({ kind: 'volume.remove', target: row.name }, row.name);
 }
 
 function askPrune(): void {
+  if (actionBusy.value) return;
   askConfirm({ kind: 'volume.prune', target: '' }, '未使用数据卷');
 }
 
@@ -105,8 +108,8 @@ onMounted(load);
         <LgIcon name="database" :size="13" />
         <input v-model="name" type="text" placeholder="新数据卷名称" aria-label="新数据卷名称" />
       </label>
-      <button type="button" class="lgdocker-btn" @click="askCreate()">创建数据卷</button>
-      <button type="button" class="lgdocker-btn" @click="askPrune()">清理未使用</button>
+      <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="askCreate()">创建数据卷</button>
+      <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="askPrune()">清理未使用</button>
     </div>
 
     <div v-if="loading" class="lgdocker-empty">正在读取数据卷…</div>
@@ -138,7 +141,7 @@ onMounted(load);
           <button
             type="button"
             class="lgdocker-btn"
-            :disabled="row.usedBy.length > 0"
+            :disabled="actionBusy || row.usedBy.length > 0"
             @click="askRemove(row)"
           >
             删除

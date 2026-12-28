@@ -18,13 +18,7 @@ const logsText = ref('');
 const logsLoading = ref(false);
 
 const action = useDockerWrite(props.server);
-const {
-  busy: actionBusy,
-  error: actionError,
-  done: actionDone,
-  run,
-  close: closeActionState,
-} = action;
+const { busy: actionBusy, error: actionError, run } = action;
 
 const summary = computed(() => `共 ${projects.value.length} 个 Compose 项目`);
 
@@ -42,6 +36,7 @@ async function load(): Promise<void> {
 }
 
 async function change(project: ComposeProject, actionKind: 'start' | 'stop'): Promise<void> {
+  if (actionBusy.value) return;
   const outcome = await run({ kind: `compose.${actionKind}`, target: project.name });
   if (!outcome) {
     toast({ title: '无法执行', message: actionError.value, tone: 'error' });
@@ -105,8 +100,8 @@ onMounted(load);
         </div>
         <div class="lgdocker-resrow__actions">
           <button type="button" class="lgdocker-btn" @click="showLogs(project)">日志</button>
-          <button type="button" class="lgdocker-btn" @click="change(project, 'start')">启动</button>
-          <button type="button" class="lgdocker-btn" @click="change(project, 'stop')">停止</button>
+          <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="change(project, 'start')">启动</button>
+          <button type="button" class="lgdocker-btn" :disabled="actionBusy" @click="change(project, 'stop')">停止</button>
         </div>
       </article>
     </div>

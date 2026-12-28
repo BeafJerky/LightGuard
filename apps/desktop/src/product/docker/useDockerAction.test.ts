@@ -77,6 +77,26 @@ describe('use docker write', () => {
     expect(hook.modal.value?.mode).toBe('progress');
   });
 
+  it('ignores a second write while one is still in flight', async () => {
+    const fake = api();
+    let finish: (value: DockerWriteResult) => void = () => {};
+    vi.mocked(fake.writeExecute).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const hook = useDockerWrite({ id: 'srv_1' } as never, fake);
+    const pending = hook.run({ kind: 'container.stop', target: 'shop-web-1' });
+    expect(hook.busy.value).toBe(true);
+    expect(await hook.run({ kind: 'container.start', target: 'shop-web-1' })).toBeNull();
+    hook.askConfirm({ kind: 'container.remove', target: 'shop-web-1' }, 'shop-web-1');
+    expect(hook.modal.value).toBeNull();
+    expect(fake.writeExecute).toHaveBeenCalledTimes(1);
+    finish(result());
+    await pending;
+    expect(hook.busy.value).toBe(false);
+  });
+
   it('refuses to close while a write is still running', async () => {
     const fake = api();
     let finish: (value: DockerWriteResult) => void = () => {};

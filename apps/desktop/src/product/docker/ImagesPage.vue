@@ -65,17 +65,20 @@ async function load(): Promise<void> {
 }
 
 async function removeImage(image: DockerImage): Promise<void> {
+  if (actionBusy.value) return;
   menuFor.value = '';
   askConfirm({ kind: 'image.remove', target: imageReference(image) }, imageReference(image));
 }
 
 async function pushImage(image: DockerImage): Promise<void> {
+  if (actionBusy.value) return;
   if (image.dangling || image.tags.length === 0) return;
   menuFor.value = '';
   await runInModal({ kind: 'image.push', target: imageReference(image) }, imageReference(image));
 }
 
 async function importImage(): Promise<void> {
+  if (actionBusy.value) return;
   try {
     const path = await dockerApi.pickArchive();
     if (!path) return;
@@ -89,6 +92,7 @@ async function importImage(): Promise<void> {
 }
 
 async function pruneDangling(): Promise<void> {
+  if (actionBusy.value) return;
   if (dangling.value === 0) {
     toast({ title: '没有悬空镜像', tone: 'info' });
     return;
@@ -163,6 +167,7 @@ async function buildImage(payload: {
   tag: string;
   dockerfile: string;
 }): Promise<void> {
+  if (actionBusy.value) return;
   buildOpen.value = false;
   await runInModal(
     {
@@ -228,18 +233,18 @@ onBeforeUnmount(() => {
         <p>{{ summary }}</p>
       </div>
       <div class="lgdocker-pagehead__actions">
-        <button type="button" class="lgdocker-btn" :disabled="loading" @click="importImage()">
+        <button type="button" class="lgdocker-btn" :disabled="actionBusy || loading" @click="importImage()">
           <LgIcon name="download" :size="13" />
           导入
         </button>
-        <button type="button" class="lgdocker-btn" :disabled="loading" @click="buildOpen = true">
+        <button type="button" class="lgdocker-btn" :disabled="actionBusy || loading" @click="buildOpen = true">
           <LgIcon name="layers" :size="13" />
           构建
         </button>
         <button
           type="button"
           class="lgdocker-btn"
-          :disabled="loading || dangling === 0"
+          :disabled="actionBusy || loading || dangling === 0"
           :title="dangling === 0 ? '没有悬空镜像' : '删除未打标签且没有容器引用的镜像'"
           @click="pruneDangling()"
         >
@@ -310,7 +315,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               role="menuitem"
-              :disabled="image.dangling || image.tags.length === 0"
+              :disabled="actionBusy || image.dangling || image.tags.length === 0"
               @click.stop="pushImage(image)"
             >
               推送镜像
@@ -329,7 +334,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               role="menuitem"
-              :disabled="image.containers > 0"
+              :disabled="actionBusy || image.containers > 0"
               :title="image.containers > 0 ? '正在被容器使用' : '删除镜像'"
               @click.stop="removeImage(image)"
             >

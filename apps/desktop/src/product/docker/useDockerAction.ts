@@ -37,6 +37,7 @@ export function useDockerWrite(server: Pick<Server, 'id'>, api: DockerApi = dock
   }
 
   async function execute(input: DockerWriteInput): Promise<DockerWriteResult | null> {
+    if (busy.value) return null;
     clearResult();
     busy.value = true;
     try {
@@ -74,6 +75,7 @@ export function useDockerWrite(server: Pick<Server, 'id'>, api: DockerApi = dock
   }
 
   function askConfirm(input: DockerWriteInput, display?: string): void {
+    if (busy.value) return;
     clearResult();
     activeInput = input;
     modal.value = {

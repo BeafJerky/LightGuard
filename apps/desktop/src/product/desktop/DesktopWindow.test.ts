@@ -57,11 +57,11 @@ function pointerDown(el: Element, x: number, y: number) {
 }
 
 function pointerMove(x: number, y: number) {
-  window.dispatchEvent(new PointerLike('pointermove', { bubbles: true, clientX: x, clientY: y }));
+  window.dispatchEvent(new PointerLike('pointermove', { bubbles: true, pointerId: 1, clientX: x, clientY: y }));
 }
 
 function pointerUp() {
-  window.dispatchEvent(new PointerLike('pointerup', { bubbles: true }));
+  window.dispatchEvent(new PointerLike('pointerup', { bubbles: true, pointerId: 1 }));
 }
 
 function doubleClick(el: Element) {
@@ -71,6 +71,57 @@ function doubleClick(el: Element) {
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.innerHTML = '';
+});
+
+describe('DesktopWindow pointer capture', () => {
+  it('captures the pointer while resizing so an iframe cannot swallow pointermove', () => {
+    const wrapper = mountWindow(makeWin());
+    const root = wrapper.element as HTMLElement;
+    root.setPointerCapture = vi.fn();
+    root.hasPointerCapture = vi.fn(() => true);
+    root.releasePointerCapture = vi.fn();
+    const east = wrapper.get('.lgdesk-win__resize.is-e');
+
+    pointerDown(east.element, 800, 300);
+    expect(root.setPointerCapture).toHaveBeenCalledWith(1);
+    pointerMove(700, 300);
+    pointerUp();
+    expect(root.releasePointerCapture).toHaveBeenCalledWith(1);
+    wrapper.unmount();
+  });
+
+  it('captures the pointer while dragging the title bar', () => {
+    const wrapper = mountWindow(makeWin());
+    const root = wrapper.element as HTMLElement;
+    root.setPointerCapture = vi.fn();
+    root.hasPointerCapture = vi.fn(() => true);
+    root.releasePointerCapture = vi.fn();
+    const bar = wrapper.get('.lgdesk-win__bar');
+
+    pointerDown(bar.element, 300, 80);
+    expect(root.setPointerCapture).toHaveBeenCalledWith(1);
+    pointerMove(360, 120);
+    pointerUp();
+    expect(root.releasePointerCapture).toHaveBeenCalledWith(1);
+    wrapper.unmount();
+  });
+
+  it('captures the pointer while restoring a maximized window by dragging', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const wrapper = mountWindow(makeWin({ maximized: true, restore: { x: 40, y: 60, w: 800, h: 500 } }));
+    const root = wrapper.element as HTMLElement;
+    root.setPointerCapture = vi.fn();
+    root.hasPointerCapture = vi.fn(() => true);
+    root.releasePointerCapture = vi.fn();
+    const bar = wrapper.get('.lgdesk-win__bar');
+
+    pointerDown(bar.element, 720, 20);
+    expect(root.setPointerCapture).toHaveBeenCalledWith(1);
+    pointerMove(800, 120);
+    pointerUp();
+    expect(root.releasePointerCapture).toHaveBeenCalledWith(1);
+    wrapper.unmount();
+  });
 });
 
 describe('DesktopWindow drag restore', () => {

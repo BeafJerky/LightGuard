@@ -6,8 +6,8 @@ import type {
   ServerStatus,
 } from './types';
 
-export const APP_VERSION = '0.24.4';
-export const APP_BUILD = '2026-12-29';
+export const APP_VERSION = '0.24.5';
+export const APP_BUILD = '2026-12-30';
 export const HISTORY_POINTS = 120;
 export const MAX_LOGS = 80;
 

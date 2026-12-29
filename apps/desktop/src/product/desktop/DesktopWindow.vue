@@ -75,8 +75,30 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
+function capturePointer(pointerId: number) {
+  const el = root.value;
+  if (!el || typeof el.setPointerCapture !== 'function') return;
+  try {
+    el.setPointerCapture(pointerId);
+  } catch {
+    /* pointer already released */
+  }
+}
+
+function releasePointer(pointerId: number) {
+  const el = root.value;
+  if (!el || typeof el.hasPointerCapture !== 'function' || typeof el.releasePointerCapture !== 'function') {
+    return;
+  }
+  try {
+    if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+  } catch {
+    /* pointer already released */
+  }
+}
+
 function onPointerMove(event: PointerEvent) {
-  if (!drag) return;
+  if (!drag || event.pointerId !== drag.pointerId) return;
   const bounds = root.value?.parentElement?.getBoundingClientRect();
   const width = bounds?.width ?? window.innerWidth;
   const height = bounds?.height ?? window.innerHeight;
@@ -90,7 +112,9 @@ function onPointerMove(event: PointerEvent) {
   emit('move', Math.round(x), Math.round(y));
 }
 
-function stopDrag() {
+function stopDrag(event?: PointerEvent) {
+  if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+  releasePointer(drag.pointerId);
   drag = null;
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', stopDrag);
@@ -98,7 +122,7 @@ function stopDrag() {
 }
 
 function onResizeMove(event: PointerEvent) {
-  if (!resizeDrag) return;
+  if (!resizeDrag || event.pointerId !== resizeDrag.pointerId) return;
   const bounds = root.value?.parentElement?.getBoundingClientRect();
   const width = bounds?.width ?? window.innerWidth;
   const height = bounds?.height ?? window.innerHeight;
@@ -128,7 +152,9 @@ function onResizeMove(event: PointerEvent) {
   emit('resize', Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
-function stopResize() {
+function stopResize(event?: PointerEvent) {
+  if (!resizeDrag || (event && event.pointerId !== resizeDrag.pointerId)) return;
+  releasePointer(resizeDrag.pointerId);
   resizeDrag = null;
   window.removeEventListener('pointermove', onResizeMove);
   window.removeEventListener('pointerup', stopResize);
@@ -148,6 +174,7 @@ function startResize(event: PointerEvent, direction: string) {
     originH: props.win.h,
     direction,
   };
+  capturePointer(event.pointerId);
   window.addEventListener('pointermove', onResizeMove);
   window.addEventListener('pointerup', stopResize);
   window.addEventListener('pointercancel', stopResize);
@@ -161,12 +188,15 @@ function beginDrag(event: PointerEvent, originX: number, originY: number) {
     originX,
     originY,
   };
+  capturePointer(event.pointerId);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', stopDrag);
   window.addEventListener('pointercancel', stopDrag);
 }
 
-function stopPendingRestore() {
+function stopPendingRestore(event?: PointerEvent) {
+  if (!pendingRestore || (event && event.pointerId !== pendingRestore.pointerId)) return;
+  releasePointer(pendingRestore.pointerId);
   pendingRestore = null;
   window.removeEventListener('pointermove', onPendingRestoreMove);
   window.removeEventListener('pointerup', stopPendingRestore);
@@ -174,7 +204,7 @@ function stopPendingRestore() {
 }
 
 function onPendingRestoreMove(event: PointerEvent) {
-  if (!pendingRestore) return;
+  if (!pendingRestore || event.pointerId !== pendingRestore.pointerId) return;
   const dx = event.clientX - pendingRestore.startX;
   const dy = event.clientY - pendingRestore.startY;
   if (Math.hypot(dx, dy) < DRAG_RESTORE_THRESHOLD) return;
@@ -216,6 +246,7 @@ function onTitlePointerDown(event: PointerEvent) {
       topInset: props.topInset ?? 0,
       bottomInset: props.bottomInset ?? 54,
     };
+    capturePointer(event.pointerId);
     window.addEventListener('pointermove', onPendingRestoreMove);
     window.addEventListener('pointerup', stopPendingRestore);
     window.addEventListener('pointercancel', stopPendingRestore);

@@ -333,6 +333,7 @@ async function copy(text: string, label: string) {
   gap: var(--lg-card-gap);
   min-width: 0;
   padding: var(--lg-app-pad);
+  justify-content: space-between;
 }
 
 @container (max-width: 560px) {

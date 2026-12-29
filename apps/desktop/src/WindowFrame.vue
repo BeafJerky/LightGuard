@@ -6,6 +6,7 @@ import { findServer, flushSettings, state, updateSettings } from './product/stor
 import { route, routeTitle } from './product/router';
 import { promptClose } from './product/ui';
 import { isTauriRuntime } from './product/ssh/tauri';
+import { signalAppReady } from './product/appReady';
 import { isFullscreen, registerFullscreenToggler } from './windowState';
 
 interface AppWindow {
@@ -165,6 +166,7 @@ onMounted(async () => {
   if (!framed) return;
   void registerCloseBridge();
   await applyWindowBackground();
+  void signalAppReady();
   await syncState();
   registerFullscreenToggler(() => {
     void toggleFullscreen();

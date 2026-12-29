@@ -5,6 +5,7 @@ import { APP_VERSION } from '../data';
 import { flushSettings } from '../store';
 import { confirm, toast } from '../ui';
 import { gateMessage, updateGate } from './gate';
+import ReleaseNotes from './ReleaseNotes.vue';
 import { updateController } from './index';
 
 const state = updateController.state;
@@ -185,7 +186,7 @@ async function openExternal(url: string) {
         <span v-if="state.info.date">{{ formatDate(state.info.date) }}</span>
         <span v-if="state.info.size">{{ formatBytes(state.info.size) }}</span>
       </div>
-      <p v-if="state.info.body && !deferred" class="update-panel__notes">{{ state.info.body }}</p>
+      <ReleaseNotes v-if="state.info.body && !deferred" :body="state.info.body" />
       <template v-if="state.phase === 'downloading'">
         <LgProgress :percentage="percent" :height="6" />
         <span class="update-panel__progress">
@@ -288,13 +289,6 @@ async function openExternal(url: string) {
 
 .update-panel__error {
   color: var(--lg-danger, var(--lg-error, #c0392b));
-}
-
-.update-panel__notes {
-  margin: 0;
-  white-space: pre-wrap;
-  color: var(--lg-text-secondary);
-  font-size: var(--lg-fs-sm);
 }
 
 .update-panel__progress,

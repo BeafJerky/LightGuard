@@ -44,6 +44,9 @@ fn tray_icon(mode: &str) -> Image<'static> {
 
 // 前端注册好关闭监听后才拦截系统关闭，避免启动早期请求被吞掉。
 static CLOSE_BRIDGE_READY: AtomicBool = AtomicBool::new(false);
+// 主窗口等前端首屏与主题底色就绪后再露面，避免冷启动黑屏。
+static FRONTEND_READY: AtomicBool = AtomicBool::new(false);
+static LAUNCHED_FOR_AUTOSTART: AtomicBool = AtomicBool::new(false);
 
 // 只持久化几何信息：可见性由启动路径决定，装饰与全屏由配置固定。
 fn window_state_flags() -> StateFlags {
@@ -103,6 +106,15 @@ fn app_quit(app: tauri::AppHandle) {
 #[tauri::command]
 fn app_close_ready() {
     CLOSE_BRIDGE_READY.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn app_ready(app: tauri::AppHandle) {
+    FRONTEND_READY.store(true, Ordering::SeqCst);
+    if LAUNCHED_FOR_AUTOSTART.load(Ordering::SeqCst) {
+        return;
+    }
+    show_main_window(&app);
 }
 
 // 窗口图标跟随控制台主题，托盘跟随系统外观；两档图标由前端在主题变化时推送。
@@ -378,12 +390,25 @@ pub fn run() {
                 // 圆角与描边要在窗口露面之前设好；自启路径稍后从托盘打开也保留该外观。
                 #[cfg(windows)]
                 tune_window(&window);
-                if launched_for_autostart(std::env::args()) {
+                let autostart = launched_for_autostart(std::env::args());
+                LAUNCHED_FOR_AUTOSTART.store(autostart, Ordering::SeqCst);
+                if autostart {
                     let _ = window.hide();
                 } else {
-                    clamp_main_window(&window);
-                    let _ = window.show();
-                    let _ = window.set_focus();
+                    // 窗口保持隐藏，等前端挂载并同步好窗口底色后再由 app_ready 显示；
+                    // 前端异常时用兜底定时器保证窗口仍能出现。
+                    let handle = app.handle().clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_secs(5));
+                        if !FRONTEND_READY.load(Ordering::SeqCst)
+                            && !LAUNCHED_FOR_AUTOSTART.load(Ordering::SeqCst)
+                        {
+                            let fallback = handle.clone();
+                            let _ = handle.run_on_main_thread(move || {
+                                show_main_window(&fallback);
+                            });
+                        }
+                    });
                 }
             }
             setup_tray(app.handle())?;
@@ -478,6 +503,7 @@ pub fn run() {
             updater::update_install,
             app_quit,
             app_close_ready,
+            app_ready,
             plugins::runtime::plugins_list,
             plugins::runtime::plugins_install_builtin,
             plugins::runtime::plugins_install_local,

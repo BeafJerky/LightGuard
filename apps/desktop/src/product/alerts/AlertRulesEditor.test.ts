@@ -141,7 +141,14 @@ describe('AlertRulesEditor', () => {
     await wrapper.find('[aria-label="CPU 阈值（%）"]').trigger('change');
 
     expect(wrapper.find('#rules-target').text()).toContain('生产机（独立）');
-    expect(wrapper.text()).toContain('这台服务器使用独立规则');
+    expect(wrapper.text()).toContain('独立规则');
+    const hint = wrapper.find('.info-hint');
+    expect(hint.find('.info-hint__trigger').attributes('aria-label')).toContain(
+      '恢复跟随全局会丢弃这些独立值',
+    );
+    await hint.trigger('mouseenter');
+    expect(wrapper.find('[role="tooltip"]').text()).toContain('恢复跟随全局会丢弃这些独立值');
+    await hint.trigger('mouseleave');
 
     await wrapper.find('#rules-target').setValue('');
     await wrapper.find('[aria-label="内存阈值（%）"]').setValue('80');

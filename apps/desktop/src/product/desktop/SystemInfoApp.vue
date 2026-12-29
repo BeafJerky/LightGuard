@@ -303,7 +303,7 @@ async function copy(text: string, label: string) {
   flex-direction: column;
   align-self: stretch;
   gap: 2px;
-  padding: 12px 8px;
+  padding: var(--lg-space-12) var(--lg-space-10);
   border: 0;
   border-right: var(--lg-border-width) solid var(--lg-border);
   border-radius: 0;
@@ -321,9 +321,9 @@ async function copy(text: string, label: string) {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--lg-card-gap);
   min-width: 0;
-  padding: 14px;
+  padding: var(--lg-app-pad);
 }
 
 @container (max-width: 560px) {

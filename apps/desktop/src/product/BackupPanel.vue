@@ -22,6 +22,7 @@ import {
   type BackupFileInfo,
   type BackupPreview,
 } from './backup';
+import InfoHint from './InfoHint.vue';
 import { applyBackup, setBackupSummary, state } from './store';
 import { confirm, toast } from './ui';
 
@@ -263,20 +264,20 @@ function closePreview() {
     <div class="backup-block">
       <h3>导出范围</h3>
       <div class="backup-scopes">
-        <LgCheckbox v-model:checked="includeSettings">
+        <LgCheckbox v-model:checked="includeSettings" title="主题、刷新、安全与通知">
           应用设置
-          <span class="backup-muted">主题、刷新、安全与通知</span>
         </LgCheckbox>
-        <LgCheckbox v-model:checked="includeConnections">
+        <LgCheckbox v-model:checked="includeConnections" title="名称、地址、用户与分组">
           SSH 连接
-          <span class="backup-muted">名称、地址、用户与分组</span>
         </LgCheckbox>
       </div>
 
       <div class="backup-row">
         <div class="backup-row__text">
-          <strong>包含凭据</strong>
-          <span>凭据不会写入配置文件备份；导入后需重新输入或重新认证。</span>
+          <strong>
+            包含凭据
+            <InfoHint text="凭据不会写入配置文件备份；导入后需重新输入或重新认证。" />
+          </strong>
         </div>
         <div class="backup-row__control">
           <LgSwitch :value="false" disabled aria-label="包含凭据（不可用）" />
@@ -286,8 +287,10 @@ function closePreview() {
 
       <div class="backup-row">
         <div class="backup-row__text">
-          <strong>使用口令加密</strong>
-          <span>AES-256-GCM + PBKDF2-SHA256（600,000 次迭代）。关闭后文件标记为未加密。</span>
+          <strong>
+            使用口令加密
+            <InfoHint text="AES-256-GCM + PBKDF2-SHA256（600,000 次迭代）。关闭后文件标记为未加密。" />
+          </strong>
         </div>
         <LgSwitch :value="encrypt" aria-label="使用口令加密" @update:value="toggleEncryption" />
       </div>
@@ -472,14 +475,14 @@ function closePreview() {
 .backup {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--lg-card-gap);
 }
 
 .backup-summary {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: var(--lg-space-10);
+  padding: var(--lg-space-10) var(--lg-space-12);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: var(--lg-bg-soft);
@@ -521,7 +524,7 @@ function closePreview() {
 .backup-block {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--lg-space-10);
 }
 
 .backup-block h3 {
@@ -534,7 +537,7 @@ function closePreview() {
 .backup-scopes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--lg-space-6);
 }
 
 .backup-scopes :deep(.n-checkbox) {
@@ -551,8 +554,8 @@ function closePreview() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 9px 0;
+  gap: var(--lg-space-14);
+  padding: var(--lg-space-10) 0;
   border-top: 1px solid var(--lg-border);
 }
 
@@ -584,7 +587,7 @@ function closePreview() {
 .backup-passwords {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--lg-space-10);
 }
 
 .backup-field {

@@ -70,6 +70,11 @@ const narrowShell = computed(
 const dockInset = computed(() =>
   dockFloating.value ? DOCK_FLOATING_INSET : narrowShell.value ? 46 : DOCK_FULL_HEIGHT,
 );
+const placementBottomInset = computed(() => {
+  if (!dockFloating.value) return dockInset.value;
+  const dockHeight = currentChrome.value.dock === 'macos' ? 64 : narrowShell.value ? 56 : 60;
+  return dockHeight + 12;
+});
 const iconRows = computed(() => {
   const height = shellHeight.value || (typeof window === 'undefined' ? 900 : window.innerHeight);
   return Math.max(1, Math.floor((height - 138) / 92));
@@ -97,9 +102,10 @@ const {
   bounds,
   () => topInset.value,
   () => dockInset.value,
+  () => placementBottomInset.value,
 );
 
-watch([shellWidth, shellHeight, topInset, dockInset], () => fitToBounds());
+watch([shellWidth, shellHeight, topInset, dockInset, placementBottomInset], () => fitToBounds());
 
 // 容器终端在 Docker 应用里发起，但标签页属于终端应用；用注入把“打开应用”交给子组件。
 provide('lg:open-app', open);
@@ -1214,7 +1220,7 @@ async function onRetry() {
   flex-direction: column;
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100dvh - var(--desk-dock-top) - 20px);
-  padding: 12px;
+  padding: var(--lg-overlay-pad-lg);
   overflow: auto;
   border: 1px solid var(--lg-border-strong);
   border-radius: var(--lg-radius-md);
@@ -1225,8 +1231,8 @@ async function onRetry() {
 .desk-start__head {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding-bottom: 10px;
+  gap: var(--lg-space-10);
+  padding-bottom: var(--lg-space-10);
   border-bottom: 1px solid var(--lg-border);
 }
 
@@ -1274,8 +1280,8 @@ async function onRetry() {
 .desk-start__section {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-top: 10px;
+  gap: var(--lg-space-8);
+  padding-top: var(--lg-space-10);
 }
 
 .desk-start__section h3 {
@@ -1290,14 +1296,14 @@ async function onRetry() {
 .desk-start__apps {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: var(--lg-space-6);
 }
 
 .desk-start__app {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 7px 8px;
+  gap: var(--lg-space-10);
+  padding: var(--lg-space-8);
   border: 1px solid transparent;
   border-radius: var(--lg-radius-sm);
   background: transparent;
@@ -1373,14 +1379,14 @@ async function onRetry() {
 
 .desk-tray {
   position: absolute;
-  right: 12px;
+  right: var(--lg-space-12);
   bottom: var(--desk-dock-top);
   z-index: 250;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--lg-space-10);
   width: 250px;
-  padding: 10px;
+  padding: var(--lg-overlay-pad);
   border: 1px solid var(--lg-border-strong);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);
@@ -2234,6 +2240,10 @@ async function onRetry() {
 
 .serverdesk.has-menubar .desk-icons {
   top: calc(var(--lg-chrome-menubar-height, 28px) + 12px);
+}
+
+.serverdesk.is-macos-dock {
+  --desk-dock-height: var(--lg-chrome-dock-height, 64px);
 }
 
 .serverdesk.is-macos-dock .desk-taskbar {

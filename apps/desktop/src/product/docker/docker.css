@@ -110,14 +110,14 @@
 .lgdocker-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 18px;
+  gap: var(--lg-section-gap);
+  padding: var(--lg-space-18);
 }
 
 .lgdocker-pagehead {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--lg-space-10);
 }
 
 /* 标题块占满剩余宽度；页头右侧的按钮组另由 .lgdocker-pagehead__actions 精确控制。 */
@@ -275,8 +275,8 @@
 .lgdocker-error {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 26px 18px;
+  gap: var(--lg-space-10);
+  padding: var(--lg-space-24) var(--lg-space-20);
   border: var(--lg-border-width) dashed var(--lg-border-strong);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);
@@ -416,9 +416,9 @@
 .lgdocker-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--lg-space-14);
   min-height: 68px;
-  padding: 12px 16px;
+  padding: var(--lg-space-12) var(--lg-space-16);
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);
@@ -830,8 +830,8 @@
   display: flex;
   flex: 0 0 auto;
   align-items: flex-start;
-  gap: 10px;
-  padding: 20px var(--lg-dialog-pad-x);
+  gap: var(--lg-space-10);
+  padding: var(--lg-dialog-head-pad-y) var(--lg-dialog-pad-x);
   border-bottom: var(--lg-border-width) solid var(--lg-border);
   background: var(--lg-surface-2);
 }
@@ -863,7 +863,7 @@
   min-height: 0;
   flex-direction: column;
   gap: var(--lg-dialog-gap);
-  padding: 18px var(--lg-dialog-pad-x);
+  padding: var(--lg-dialog-body-pad-y) var(--lg-dialog-pad-x);
   overflow: auto;
 }
 
@@ -898,8 +898,8 @@
   display: flex;
   flex: 0 0 auto;
   justify-content: flex-end;
-  gap: 10px;
-  padding: 14px var(--lg-dialog-pad-x) 18px;
+  gap: var(--lg-space-10);
+  padding: var(--lg-dialog-foot-pad-y) var(--lg-dialog-pad-x);
   border-top: var(--lg-border-width) solid var(--lg-border);
   background: var(--lg-surface-2);
 }

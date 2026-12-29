@@ -234,15 +234,15 @@ async function refreshAll() {
 .monitor {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--lg-section-gap);
 }
 
 .monitor-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: var(--lg-toolbar-gap);
+  padding: var(--lg-toolbar-pad-y) var(--lg-toolbar-pad-x);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);
@@ -288,7 +288,7 @@ async function refreshAll() {
 .monitor-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-  gap: 13px;
+  gap: var(--lg-card-grid-gap);
 }
 
 .monitor-picker__body {

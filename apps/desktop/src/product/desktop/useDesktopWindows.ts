@@ -67,6 +67,7 @@ export function useDesktopWindows(
   getBounds: () => { width: number; height: number },
   getTopInset: () => number = () => 0,
   getBottomInset: () => number = () => TASKBAR_HEIGHT,
+  getPlacementBottomInset: () => number = getBottomInset,
 ) {
   const windows = ref<DesktopWindowState[]>([]);
   const active = ref<DesktopAppKey | null>(null);
@@ -83,10 +84,13 @@ export function useDesktopWindows(
     const { width: shellWidth, height: shellHeight } = getBounds();
     const W = Math.max(360, shellWidth || window.innerWidth);
     const H = Math.max(320, shellHeight || window.innerHeight);
-    const w = clamp(meta.width, DESKTOP_WINDOW_MIN_WIDTH, Math.max(DESKTOP_WINDOW_MIN_WIDTH, W - 40));
-    const h = clamp(meta.height, DESKTOP_WINDOW_MIN_HEIGHT, Math.max(DESKTOP_WINDOW_MIN_HEIGHT, H - 110));
     const topInset = Math.max(0, getTopInset());
-    const bottomInset = Math.max(0, getBottomInset());
+    const bottomInset = Math.max(0, getPlacementBottomInset());
+    const baseMaxH = Math.max(DESKTOP_WINDOW_MIN_HEIGHT, H - 110);
+    const safeMaxH = Math.max(160, H - topInset - bottomInset - 22);
+    const maxH = Math.min(baseMaxH, safeMaxH);
+    const w = clamp(meta.width, DESKTOP_WINDOW_MIN_WIDTH, Math.max(DESKTOP_WINDOW_MIN_WIDTH, W - 40));
+    const h = clamp(meta.height, Math.min(DESKTOP_WINDOW_MIN_HEIGHT, maxH), maxH);
     const offset = (windows.value.length % 5) * 26;
     const x = clamp(Math.round((W - w) / 2) - 50 + offset, 10, Math.max(10, W - w - 10));
     const y = clamp(
@@ -171,7 +175,7 @@ export function useDesktopWindows(
     // 窗口隐藏或全屏切换的瞬间会量到接近 0 的尺寸，此时收敛会把布局压坏
     if (width < 200 || height < 160) return;
     const topInset = Math.max(0, getTopInset());
-    const bottomInset = Math.max(0, getBottomInset());
+    const bottomInset = Math.max(0, getPlacementBottomInset());
     for (const win of windows.value) {
       fitRect(win, width, height, topInset, bottomInset);
       if (win.restore) fitRect(win.restore, width, height, topInset, bottomInset);

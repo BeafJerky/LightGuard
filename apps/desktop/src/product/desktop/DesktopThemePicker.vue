@@ -96,10 +96,10 @@ const groups = computed(() => {
   z-index: 250;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--lg-space-12);
   width: min(390px, calc(100vw - 24px));
   max-height: calc(100vh - var(--desk-dock-top) - 28px);
-  padding: 12px;
+  padding: var(--lg-overlay-pad-lg);
   overflow: auto;
   border: 1px solid var(--lg-border-strong);
   border-radius: var(--lg-radius-lg);
@@ -130,8 +130,8 @@ const groups = computed(() => {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 5px;
+  gap: var(--lg-space-6);
+  padding: var(--lg-space-6);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);

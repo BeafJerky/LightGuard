@@ -220,8 +220,8 @@ async function copyAddress() {
 .server-card {
   display: flex;
   flex-direction: column;
-  gap: var(--lg-gap-md);
-  padding: var(--lg-pad-card);
+  gap: var(--lg-card-gap);
+  padding: var(--lg-card-pad);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-lg);
   background: var(--lg-surface);
@@ -368,14 +368,14 @@ async function copyAddress() {
 .server-card__metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--lg-space-10);
 }
 
 .metric {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 9px 10px 7px;
+  gap: var(--lg-space-6);
+  padding: var(--lg-tile-pad-y) var(--lg-tile-pad-x);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-bg-soft);
@@ -513,8 +513,8 @@ async function copyAddress() {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 7px;
-  padding-top: 10px;
+  gap: var(--lg-space-8);
+  padding-top: var(--lg-space-10);
   border-top: 1px solid var(--lg-border);
 }
 

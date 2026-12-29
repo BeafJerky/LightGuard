@@ -12,6 +12,7 @@ import {
   useRenderContext,
 } from '@lightguard/lightui';
 import type { RenderBackend, RenderPreference, RenderSettings, RenderTier } from '@lightguard/lightui';
+import InfoHint from '../product/InfoHint.vue';
 import { renderSettings, resetRenderSettings } from './settings';
 
 const props = withDefaults(defineProps<{ tableRows?: number }>(), { tableRows: 0 });
@@ -98,13 +99,12 @@ function setA11yForceDom(value: boolean) {
 <template>
   <LgSurface tone="solid" padding="lg" class="panel render-panel" data-lg-render-panel>
     <div class="panel-head">
-      <h2><LgIcon name="layers" :size="16" /> 渲染后端</h2>
+      <h2>
+        <LgIcon name="layers" :size="16" /> 渲染后端
+        <InfoHint text="默认装饰层使用 DOM，终端在可用时优先 WebGL。切换只影响对应层级；能力不足、强制色彩、减少动效或无障碍模式会自动回退。" />
+      </h2>
       <LgTag size="small" :bordered="false">分层开关</LgTag>
     </div>
-
-    <p class="panel-note">
-      默认装饰层使用 DOM，终端在可用时优先 WebGL。切换只影响对应层级；能力不足、强制色彩、减少动效或无障碍模式会自动回退。
-    </p>
 
     <div class="render-global">
       <label for="lg-render-global">全局默认</label>
@@ -117,10 +117,13 @@ function setA11yForceDom(value: boolean) {
       />
     </div>
 
+    <div class="render-grid">
     <div v-for="tier in RENDER_TIERS" :key="tier" class="render-row">
       <div class="render-row__meta">
-        <strong>{{ RENDER_TIER_META[tier].label }}</strong>
-        <span>{{ RENDER_TIER_META[tier].description }}</span>
+        <strong>
+          {{ RENDER_TIER_META[tier].label }}
+          <InfoHint :text="RENDER_TIER_META[tier].description" />
+        </strong>
       </div>
       <div class="render-row__control">
         <LgTag size="small" :bordered="false" type="info">{{ actual(tier) }}</LgTag>
@@ -136,8 +139,10 @@ function setA11yForceDom(value: boolean) {
 
     <div class="render-row render-row--effects">
       <div class="render-row__meta">
-        <strong>特效开关</strong>
-        <span>粒子、扫描线与网格装饰；减少动效时强制关闭</span>
+        <strong>
+          特效开关
+          <InfoHint text="粒子、扫描线与网格装饰；减少动效时强制关闭。" />
+        </strong>
       </div>
       <div class="render-row__control">
         <LgSwitch
@@ -159,8 +164,10 @@ function setA11yForceDom(value: boolean) {
 
     <div class="render-row">
       <div class="render-row__meta">
-        <strong>无障碍优先</strong>
-        <span>强制所有层级使用 DOM，保留读屏、焦点与输入法</span>
+        <strong>
+          无障碍优先
+          <InfoHint text="强制所有层级使用 DOM，保留读屏、焦点与输入法。" />
+        </strong>
       </div>
       <LgSwitch
         :value="renderSettings.a11yForceDom"
@@ -168,6 +175,7 @@ function setA11yForceDom(value: boolean) {
         aria-label="无障碍优先"
         @update:value="setA11yForceDom"
       />
+    </div>
     </div>
 
     <div v-if="capabilities" class="render-capabilities">
@@ -187,7 +195,7 @@ function setA11yForceDom(value: boolean) {
 .render-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--lg-card-gap);
   grid-column: 1 / -1;
 }
 
@@ -195,7 +203,7 @@ function setA11yForceDom(value: boolean) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--lg-space-12);
 }
 
 .panel-head h2 {
@@ -222,16 +230,16 @@ function setA11yForceDom(value: boolean) {
 .control-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-top: 4px;
+  gap: var(--lg-space-10);
+  padding-top: var(--lg-space-4);
 }
 
 .render-global {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  padding-bottom: 4px;
+  gap: var(--lg-space-16);
+  padding-bottom: var(--lg-space-4);
 }
 
 .render-global label {
@@ -240,12 +248,18 @@ function setA11yForceDom(value: boolean) {
   white-space: nowrap;
 }
 
+.render-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--lg-space-24);
+}
+
 .render-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  padding-top: 10px;
+  gap: var(--lg-space-16);
+  padding-top: var(--lg-space-10);
   border-top: 1px solid var(--lg-border);
 }
 
@@ -281,9 +295,15 @@ function setA11yForceDom(value: boolean) {
 .render-capabilities {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 8px;
+  gap: var(--lg-space-10);
+  padding-top: var(--lg-space-8);
   font-size: var(--lg-fs-sm);
   color: var(--lg-text-muted);
+}
+
+@media (max-width: 1100px) {
+  .render-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

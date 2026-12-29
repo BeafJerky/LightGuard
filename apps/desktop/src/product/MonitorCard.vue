@@ -171,8 +171,8 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
 .monitor-card {
   display: flex;
   flex-direction: column;
-  gap: var(--lg-gap-md);
-  padding: var(--lg-pad-card);
+  gap: var(--lg-card-gap);
+  padding: var(--lg-card-pad);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-lg);
   background: var(--lg-surface);
@@ -252,15 +252,15 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
 .monitor-card__metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--lg-space-10);
 }
 
 .monitor-metric {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--lg-space-6);
   min-width: 0;
-  padding: 9px 10px;
+  padding: var(--lg-tile-pad-y) var(--lg-tile-pad-x);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-bg-soft);

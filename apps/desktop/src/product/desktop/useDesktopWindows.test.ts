@@ -114,6 +114,20 @@ describe('desktop window bounds fitting', () => {
     expect(win.y).toBe(900 - 54 - 400);
   });
 
+  it('keeps initial windows above a floating dock safe area on short viewports', () => {
+    const api = useDesktopWindows(
+      () => ({ width: 520, height: 360 }),
+      () => 28,
+      () => 6,
+      () => 76,
+    );
+    api.open('about');
+    const win = api.windows.value[0];
+    expect(win.h).toBeLessThan(DESKTOP_WINDOW_MIN_HEIGHT);
+    expect(win.y).toBeGreaterThanOrEqual(28);
+    expect(win.y + win.h).toBeLessThanOrEqual(360 - 76 - 12);
+  });
+
   it('enforces the shared minimum window size', () => {
     const { open, windows, fitToBounds } = setup(1440, 900);
     open('terminal');

@@ -562,7 +562,7 @@ function onThemeSelect(key: string) {
   flex-direction: column;
   gap: 24px;
   height: 100vh;
-  padding: 22px 16px 20px;
+  padding: var(--lg-space-20) var(--lg-space-16);
   border-right: 1px solid var(--lg-border);
   background: color-mix(in srgb, var(--lg-bg-soft) 82%, transparent);
   backdrop-filter: blur(var(--lg-panel-blur));
@@ -860,9 +860,9 @@ function onThemeSelect(key: string) {
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--lg-space-12);
   height: 50px;
-  padding: 0 clamp(18px, 3vw, 38px);
+  padding: 0 var(--lg-page-pad-x);
   border-bottom: var(--lg-border-width) solid var(--lg-border);
   background: color-mix(in srgb, var(--lg-bg-soft) 78%, transparent);
   backdrop-filter: blur(var(--lg-panel-blur));
@@ -928,8 +928,8 @@ function onThemeSelect(key: string) {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 20px;
-  padding: 26px clamp(18px, 3vw, 38px) 0;
+  gap: var(--lg-space-20);
+  padding: 24px var(--lg-page-pad-x) 0;
   flex-wrap: wrap;
 }
 
@@ -937,7 +937,7 @@ function onThemeSelect(key: string) {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: 8px;
+  margin-bottom: var(--lg-space-8);
   color: var(--lg-primary);
   font-size: var(--lg-fs-label);
   font-weight: 600;
@@ -963,7 +963,7 @@ function onThemeSelect(key: string) {
 }
 
 .console-head__meta p {
-  margin: 7px 0 0;
+  margin: var(--lg-space-6) 0 0;
   color: var(--lg-text-secondary);
   font-size: var(--lg-fs-body);
 }
@@ -971,7 +971,7 @@ function onThemeSelect(key: string) {
 .console-head__actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--lg-space-10);
 }
 
 .console-demo-tag {
@@ -991,7 +991,7 @@ function onThemeSelect(key: string) {
   width: 100%;
   max-width: 1560px;
   margin: 0 auto;
-  padding: 22px clamp(18px, 3vw, 38px) 48px;
+  padding: var(--lg-page-pad-top) var(--lg-page-pad-x) var(--lg-page-pad-bottom);
   outline: none;
 }
 
@@ -1094,7 +1094,7 @@ function onThemeSelect(key: string) {
   }
 
   .console-body {
-    padding-bottom: 32px;
+    padding-bottom: var(--lg-space-32);
   }
 }
 </style>

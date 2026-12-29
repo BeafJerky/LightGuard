@@ -251,8 +251,8 @@
   display: grid;
   grid-template-columns: minmax(200px, 1fr) 88px 148px 104px 96px 88px;
   align-items: center;
-  gap: 10px;
-  padding: 0 18px;
+  gap: var(--lg-space-10);
+  padding: 0 var(--lg-space-18);
 }
 
 .lgfiles-list__head {
@@ -268,7 +268,7 @@
 }
 
 .lgfiles-list.is-grid .lgfiles-list__viewport {
-  padding-top: 20px;
+  padding-top: var(--lg-space-20);
 }
 
 .lgfiles-list__canvas {

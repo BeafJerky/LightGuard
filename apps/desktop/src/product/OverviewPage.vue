@@ -361,14 +361,14 @@ async function onRemove(server: Server) {
 .overview {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--lg-section-gap);
 }
 
 .overview-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px;
+  gap: var(--lg-toolbar-gap);
+  padding: var(--lg-toolbar-pad-y) var(--lg-toolbar-pad-x);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);
@@ -452,7 +452,7 @@ async function onRemove(server: Server) {
 .overview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: 13px;
+  gap: var(--lg-card-grid-gap);
 }
 
 .overview-card {

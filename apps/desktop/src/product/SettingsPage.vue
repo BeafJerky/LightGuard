@@ -714,7 +714,7 @@ async function onReset() {
 
     <section
       v-if="tab === 'general'"
-      class="settings-grid"
+      class="settings-grid settings-grid--even"
       role="tabpanel"
       :aria-label="activeLabel"
     >
@@ -776,8 +776,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>关闭窗口时</strong>
-            <span>驻留托盘期间 SSH 会话保持连接；退出应用会断开全部会话。</span>
+            <strong>
+              关闭窗口时
+              <InfoHint text="驻留托盘期间 SSH 会话保持连接；退出应用会断开全部会话。" />
+            </strong>
           </div>
           <div class="settings-segment" role="group" aria-label="关闭窗口时">
             <button
@@ -795,8 +797,10 @@ async function onReset() {
 
         <div v-if="backendAvailable" class="setting-row">
           <div class="setting-text">
-            <strong>开机自动启动</strong>
-            <span>登录 Windows 后驻留托盘，不自动打开主窗口。</span>
+            <strong>
+              开机自动启动
+              <InfoHint text="登录 Windows 后驻留托盘，不自动打开主窗口。" />
+            </strong>
             <span v-if="autostartError" class="setting-warn" role="alert">{{ autostartError }}</span>
           </div>
           <LgSwitch
@@ -817,7 +821,7 @@ async function onReset() {
       role="tabpanel"
       :aria-label="activeLabel"
     >
-      <LgSurface tone="solid" padding="lg" class="settings-card settings-card--wide">
+      <LgSurface tone="solid" padding="lg" class="settings-card">
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="shield" :size="17" /></span>
           <div class="settings-card__title">
@@ -827,8 +831,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>主机密钥校验（TOFU）</strong>
-            <span>首次连接记录服务器指纹；指纹变化时阻断连接并要求人工确认。</span>
+            <strong>
+              主机密钥校验（TOFU）
+              <InfoHint text="首次连接记录服务器指纹；指纹变化时阻断连接并要求人工确认。" />
+            </strong>
           </div>
           <LgSwitch
             :value="state.settings.hostKey"
@@ -839,19 +845,32 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>凭据加密存储</strong>
-            <span>密码与私钥由系统凭据库派生的主密钥加密后保存在本机配置目录；Web 形态不保存凭据。</span>
+            <strong>
+              凭据加密存储
+              <InfoHint text="密码与私钥由系统凭据库派生的主密钥加密后保存在本机配置目录；Web 形态不保存凭据。" />
+            </strong>
           </div>
           <LgTag size="small" :bordered="false" type="success">
             <template #icon><LgIcon name="lock" :size="12" /></template>
             AES-256-GCM
           </LgTag>
         </div>
+      </LgSurface>
+
+      <LgSurface tone="solid" padding="lg" class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon"><LgIcon name="key" :size="17" /></span>
+          <div class="settings-card__title">
+            <h2>本地保护</h2>
+          </div>
+        </header>
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>敏感内容自动清除</strong>
-            <span>离开连接页或断开后，自动清除剪贴板中的密码与私钥内容。</span>
+            <strong>
+              敏感内容自动清除
+              <InfoHint text="离开连接页或断开后，自动清除剪贴板中的密码与私钥内容。" />
+            </strong>
           </div>
           <LgSwitch
             :value="state.settings.clipboardClear"
@@ -862,8 +881,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>空闲自动锁定</strong>
-            <span>无操作一段时间后需要重新验证本地工作区。</span>
+            <strong>
+              空闲自动锁定
+              <InfoHint text="无操作一段时间后需要重新验证本地工作区。" />
+            </strong>
           </div>
           <div class="settings-segment" role="group" aria-label="空闲自动锁定">
             <button
@@ -897,8 +918,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>连接与安全提醒</strong>
-            <span>离线、主机指纹变更或登录异常时提醒</span>
+            <strong>
+              连接与安全提醒
+              <InfoHint text="离线、主机指纹变更或登录异常时提醒。" />
+            </strong>
           </div>
           <LgSwitch
             :value="state.settings.notifyFailure"
@@ -909,8 +932,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>资源阈值提醒</strong>
-            <span>CPU / 内存 / 磁盘 / 负载持续超过阈值时提醒</span>
+            <strong>
+              资源阈值提醒
+              <InfoHint text="CPU / 内存 / 磁盘 / 负载持续超过阈值时提醒。" />
+            </strong>
           </div>
           <LgSwitch
             :value="state.settings.notifyThreshold"
@@ -921,9 +946,11 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>测试通知</strong>
-            <span v-if="backendAvailable">发送一条系统原生通知，检查权限与样式</span>
-            <span v-else>仅桌面客户端可用</span>
+            <strong>
+              测试通知
+              <InfoHint v-if="backendAvailable" text="发送一条系统原生通知，检查权限与样式。" />
+            </strong>
+            <span v-if="!backendAvailable">仅桌面客户端可用</span>
             <span v-if="notifyError" class="setting-warn" role="alert">{{ notifyError }}</span>
           </div>
           <LgButton size="small" :disabled="!backendAvailable || notifyTesting" @click="testNotify">
@@ -933,8 +960,10 @@ async function onReset() {
 
         <div class="setting-row rules-section">
           <div class="setting-text">
-            <strong>告警规则</strong>
-            <span>更改后立即生效；选择单台服务器可写入独立规则</span>
+            <strong>
+              告警规则
+              <InfoHint text="更改后立即生效；选择单台服务器可写入独立规则。" />
+            </strong>
           </div>
         </div>
         <AlertRulesEditor
@@ -947,11 +976,12 @@ async function onReset() {
 
     <section
       v-if="tab === 'data'"
-      class="settings-grid"
+      class="settings-grid settings-grid--data"
       role="tabpanel"
       :aria-label="activeLabel"
     >
-      <LgSurface tone="solid" padding="lg" class="settings-card settings-card--wide">
+      <div class="settings-col">
+      <LgSurface tone="solid" padding="lg" class="settings-card">
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="database" :size="17" /></span>
           <div class="settings-card__title">
@@ -969,7 +999,7 @@ async function onReset() {
         v-if="backendAvailable"
         tone="solid"
         padding="lg"
-        class="settings-card settings-card--wide"
+        class="settings-card"
       >
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="refresh" :size="17" /></span>
@@ -983,8 +1013,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>更新源</strong>
-            <span>自动模式依次尝试官方与镜像。</span>
+            <strong>
+              更新源
+              <InfoHint text="自动模式依次尝试官方与镜像。" />
+            </strong>
           </div>
           <LgSelect
             :value="sourceSelection"
@@ -997,8 +1029,10 @@ async function onReset() {
 
         <div v-if="sourceSelection === 'custom'" class="setting-row">
           <div class="setting-text">
-            <strong>自定义地址</strong>
-            <span>必须为 https://，且不能包含用户名或密码。</span>
+            <strong>
+              自定义地址
+              <InfoHint text="必须为 https://，且不能包含用户名或密码。" />
+            </strong>
           </div>
           <LgInput
             v-model:value="customDraft"
@@ -1009,12 +1043,14 @@ async function onReset() {
           />
         </div>
       </LgSurface>
+      </div>
 
+      <div class="settings-col">
       <LgSurface
         id="settings-about"
         tone="solid"
         padding="lg"
-        class="settings-card settings-card--wide"
+        class="settings-card"
       >
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="info" :size="17" /></span>
@@ -1052,6 +1088,7 @@ async function onReset() {
           <LgButton size="small" type="error" secondary @click="onReset">清空</LgButton>
         </div>
       </LgSurface>
+      </div>
     </section>
   </div>
 </template>
@@ -1060,15 +1097,15 @@ async function onReset() {
 .settings-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--lg-section-gap);
 }
 
 .settings-tabs {
   display: inline-flex;
   flex-wrap: wrap;
   align-self: flex-start;
-  gap: 4px;
-  padding: 3px;
+  gap: var(--lg-space-4);
+  padding: var(--lg-space-4);
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-full);
   background: var(--lg-surface);
@@ -1109,15 +1146,30 @@ async function onReset() {
 .settings-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
-  gap: 14px;
+  gap: var(--lg-card-grid-gap);
   align-items: start;
+}
+
+.settings-grid--even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lg-card-grid-gap);
+  min-width: 0;
 }
 
 .settings-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--lg-card-gap);
   min-width: 0;
+}
+
+.settings-card:not(.settings-card--wide) {
+  padding: var(--lg-card-pad);
 }
 
 .settings-card--wide {
@@ -1130,8 +1182,12 @@ async function onReset() {
 
 .settings-card__head {
   display: flex;
+  align-items: center;
+  gap: var(--lg-space-12);
+}
+
+.settings-card__head--theme {
   align-items: flex-start;
-  gap: 10px;
 }
 
 .settings-card__icon {
@@ -1171,7 +1227,7 @@ async function onReset() {
 .theme-scopes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--lg-space-16);
 }
 
 .theme-scopes.is-unified {
@@ -1492,8 +1548,9 @@ async function onReset() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding-top: 10px;
+  gap: var(--lg-row-gap);
+  min-height: var(--lg-row-min-h);
+  padding: var(--lg-row-pad-y) 0;
   border-top: 1px solid var(--lg-border);
 }
 
@@ -1598,7 +1655,9 @@ async function onReset() {
 
 .rules-section {
   border-top: 0;
-  padding-top: 4px;
+  min-height: 0;
+  padding-top: var(--lg-space-8);
+  padding-bottom: 0;
 }
 
 @media (max-width: 640px) {

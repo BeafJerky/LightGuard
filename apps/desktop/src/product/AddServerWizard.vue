@@ -662,13 +662,13 @@ function onShow(value: boolean) {
 .wizard__body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--lg-card-gap);
 }
 
 .wizard__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--lg-space-12);
 }
 
 .field {
@@ -1053,7 +1053,7 @@ function onShow(value: boolean) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--lg-space-10);
   width: 100%;
 }
 

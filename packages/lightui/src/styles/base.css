@@ -31,10 +31,46 @@
   --lg-icon-btn-sm: 22px;
   --lg-row-h: 44px;
   --lg-nav-h: 36px;
-  --lg-pad-card: 18px;
-  --lg-gap-sm: 8px;
-  --lg-gap-md: 12px;
-  --lg-gap-lg: 16px;
+  /* 间距刻度：4px 基准，保留 2 / 6 / 10 / 14 处理图标、紧凑控件与表单节奏 */
+  --lg-space-2: 2px;
+  --lg-space-4: 4px;
+  --lg-space-6: 6px;
+  --lg-space-8: 8px;
+  --lg-space-10: 10px;
+  --lg-space-12: 12px;
+  --lg-space-14: 14px;
+  --lg-space-16: 16px;
+  --lg-space-18: 18px;
+  --lg-space-20: 20px;
+  --lg-space-24: 24px;
+  --lg-space-32: 32px;
+  --lg-space-40: 40px;
+  /* 语义间距：页面 / 工具栏 / 卡片 / 行 / 浮层；页面只引用语义层 */
+  --lg-page-pad-x: clamp(18px, 3vw, 36px);
+  --lg-page-pad-top: 20px;
+  --lg-page-pad-bottom: 48px;
+  --lg-section-gap: 16px;
+  --lg-toolbar-pad-x: 12px;
+  --lg-toolbar-pad-y: 10px;
+  --lg-toolbar-gap: 10px;
+  --lg-card-pad-sm: 16px;
+  --lg-card-pad: 20px;
+  --lg-card-pad-lg: 24px;
+  --lg-card-gap: 14px;
+  --lg-card-grid-gap: 16px;
+  --lg-tile-pad-x: 12px;
+  --lg-tile-pad-y: 10px;
+  --lg-row-gap: 16px;
+  --lg-row-pad-y: 10px;
+  --lg-row-min-h: 44px;
+  --lg-app-pad: 18px;
+  --lg-app-gap: 16px;
+  --lg-overlay-pad: 12px;
+  --lg-overlay-pad-lg: 14px;
+  --lg-pad-card: var(--lg-card-pad);
+  --lg-gap-sm: var(--lg-space-8);
+  --lg-gap-md: var(--lg-space-12);
+  --lg-gap-lg: var(--lg-space-16);
   /* 弹窗统一规格：四档宽度 + 标题 / 留白 / 操作按钮 */
   --lg-dialog-w-sm: min(440px, calc(100vw - 32px));
   --lg-dialog-w-md: min(560px, calc(100vw - 32px));
@@ -42,6 +78,9 @@
   --lg-dialog-w-xl: min(760px, calc(100vw - 40px));
   --lg-dialog-title-size: 18px;
   --lg-dialog-pad-x: 24px;
+  --lg-dialog-head-pad-y: 20px;
+  --lg-dialog-body-pad-y: 18px;
+  --lg-dialog-foot-pad-y: 14px;
   --lg-dialog-gap: 14px;
   --lg-dialog-action-h: 32px;
   --lg-dialog-action-font: 13px;
@@ -114,13 +153,13 @@
   padding: 0;
 }
 .lg-surface--pad-sm {
-  padding: 12px;
+  padding: var(--lg-card-pad-sm);
 }
 .lg-surface--pad-md {
-  padding: 18px 20px;
+  padding: var(--lg-card-pad);
 }
 .lg-surface--pad-lg {
-  padding: 24px;
+  padding: var(--lg-card-pad-lg);
 }
 
 .lg-surface.is-interactive {

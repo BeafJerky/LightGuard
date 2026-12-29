@@ -229,15 +229,15 @@ async function onClear() {
 .connections {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--lg-section-gap);
 }
 
 .connections-intro {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
+  gap: var(--lg-space-14);
+  padding: var(--lg-space-14) var(--lg-space-16);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);
@@ -269,8 +269,8 @@ async function onClear() {
 .connections-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px;
+  gap: var(--lg-toolbar-gap);
+  padding: var(--lg-toolbar-pad-y) var(--lg-toolbar-pad-x);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);
@@ -502,8 +502,8 @@ async function onClear() {
 .connections-foot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding-top: 2px;
+  gap: var(--lg-space-6);
+  padding-top: var(--lg-space-4);
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-label);
 }

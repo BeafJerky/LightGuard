@@ -2,17 +2,20 @@
 .lgapp {
   display: flex;
   flex-direction: column;
-  gap: 14px;
   min-height: 100%;
-  padding: 16px;
   color: var(--lg-text);
+}
+
+.lgapp:not(.lgapp--side) {
+  gap: var(--lg-app-gap);
+  padding: var(--lg-app-pad);
 }
 
 .lgapp-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--lg-space-14);
 }
 
 .lgapp-head h2 {
@@ -23,7 +26,7 @@
 }
 
 .lgapp-head p {
-  margin: 3px 0 0;
+  margin: var(--lg-space-4) 0 0;
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-sm);
 }
@@ -68,8 +71,8 @@
 .lgapp-hero {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
+  gap: var(--lg-space-14);
+  padding: var(--lg-space-16);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: linear-gradient(135deg, var(--lg-primary-soft), transparent 68%);
@@ -116,7 +119,7 @@
 .lgapp-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--lg-space-10);
 }
 
 .lgapp-section > h3 {
@@ -131,7 +134,7 @@
 .lgapp-spec-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--lg-space-10);
 }
 
 .lgapp-spec-grid.is-three {
@@ -143,7 +146,7 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  padding: 9px 10px;
+  padding: var(--lg-tile-pad-y) var(--lg-tile-pad-x);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
@@ -183,8 +186,8 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  padding: 7px 10px;
+  gap: var(--lg-space-12);
+  padding: var(--lg-space-8) var(--lg-tile-pad-x);
   font-size: var(--lg-fs-sm);
 }
 
@@ -238,7 +241,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 9px 10px;
+  padding: var(--lg-tile-pad-y) var(--lg-tile-pad-x);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
@@ -272,7 +275,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 9px 10px;
+  padding: var(--lg-tile-pad-y) var(--lg-tile-pad-x);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-bg-soft);

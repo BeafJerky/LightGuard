@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { LgIcon, LgSwitch } from '@lightguard/lightui';
+import InfoHint from '../InfoHint.vue';
 import { normalizeAlertRules, normalizeAlertSettings } from './settings';
 import type { AlertRules, AlertSettings } from '../types';
 
@@ -94,7 +95,10 @@ function setToggle(key: 'hostkey' | 'login', enabled: boolean) {
 <template>
   <div class="rules-editor">
     <div class="rules-editor__scope">
-      <label for="rules-target">生效范围</label>
+      <label for="rules-target">
+        生效范围
+        <InfoHint text="选择单台服务器后，编辑任意字段会复制一份独立规则，之后全局改动不再影响它；恢复跟随全局会丢弃这些独立值。" />
+      </label>
       <select id="rules-target" v-model="targetId" class="rules-editor__select">
         <option value="">全部服务器（全局）</option>
         <option v-for="server in servers" :key="server.id" :value="server.id">
@@ -105,12 +109,6 @@ function setToggle(key: 'hostkey' | 'login', enabled: boolean) {
       <button v-if="overridden" type="button" class="rules-editor__reset" @click="resetOverride">
         恢复跟随全局
       </button>
-      <p v-if="overridden" class="rules-editor__note" role="status">
-        这台服务器使用独立规则，之后修改全局不再影响它；恢复跟随全局会丢弃这些独立值。
-      </p>
-      <p v-else-if="targetId" class="rules-editor__note">
-        尚未覆盖：编辑任意字段会为该服务器复制一份独立规则，之后全局改动不再影响它。
-      </p>
     </div>
 
     <div class="rules-editor__rows">
@@ -338,8 +336,9 @@ function setToggle(key: 'hostkey' | 'login', enabled: boolean) {
 }
 
 .rules-editor__rows {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  column-gap: 24px;
 }
 
 .rules-editor__row {

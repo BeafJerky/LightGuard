@@ -214,8 +214,8 @@ function confirmMute() {
 .alert-row {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) auto;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: var(--lg-space-12);
+  padding: var(--lg-space-14) var(--lg-space-16);
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);

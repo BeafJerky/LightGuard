@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { LgIcon, LgSparkline, LgStatusPill } from '@lightguard/lightui';
-import { statusLabel, statusTone } from './apps';
-import type { Server } from '../types';
+import {
+  statusLabel,
+  statusTone,
+  type PluginServerContext,
+} from '@lightguard/plugin-sdk';
 
-const props = defineProps<{ server: Server }>();
+const props = defineProps<{ server: PluginServerContext }>();
 
 const series = computed(() => props.server.history.net.slice(-120));
 

@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { LgIcon, LgStatusPill } from '@lightguard/lightui';
-import { round } from '../data';
-import { statusLabel, statusTone } from './apps';
-import { toast } from '../ui';
-import type { Server } from '../types';
+import {
+  copyPluginText,
+  pluginToast,
+  statusLabel,
+  statusTone,
+  type PluginServerContext,
+} from '@lightguard/plugin-sdk';
 
-const props = defineProps<{ server: Server }>();
+const props = defineProps<{ server: PluginServerContext }>();
+
+const round = (value: number, digits = 0) => {
+  const p = 10 ** digits;
+  return Math.round(value * p) / p;
+};
 
 type TabKey = 'overview' | 'hardware' | 'system' | 'security';
 
@@ -46,10 +54,10 @@ const encryptionText = computed(() => {
 
 async function copy(text: string, label: string) {
   try {
-    await navigator.clipboard.writeText(text);
-    toast({ title: `${label}已复制`, tone: 'success', duration: 2000 });
+    await copyPluginText(text);
+    pluginToast({ title: `${label}已复制`, tone: 'success', duration: 2000 });
   } catch {
-    toast({ title: '复制失败', message: '当前环境不允许访问剪贴板。', tone: 'warning' });
+    pluginToast({ title: '复制失败', message: '当前环境不允许访问剪贴板。', tone: 'warning' });
   }
 }
 </script>

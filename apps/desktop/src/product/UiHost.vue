@@ -46,6 +46,7 @@ function onShow(value: boolean) {
         :key="item.id"
         class="ui-toast"
         :class="`ui-toast--${item.tone ?? 'info'}`"
+        data-lg-occluder
       >
         <span class="ui-toast__icon" aria-hidden="true">
           <LgIcon :name="icons[item.tone ?? 'info']" :size="15" />
@@ -65,6 +66,7 @@ function onShow(value: boolean) {
     :show="Boolean(confirmState)"
     preset="card"
     class="ui-confirm"
+    data-lg-occluder
     :mask-closable="false"
     :bordered="false"
     :close-on-esc="true"
@@ -97,6 +99,7 @@ function onShow(value: boolean) {
     :show="Boolean(closePromptState)"
     preset="card"
     class="ui-confirm"
+    data-lg-occluder
     :mask-closable="false"
     :bordered="false"
     :close-on-esc="true"

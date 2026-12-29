@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@lightui': fileURLToPath(new URL('../../packages/lightui/src', import.meta.url)),
+      '@lightguard/plugin-sdk': fileURLToPath(new URL('../../packages/plugin-sdk/src', import.meta.url)),
     },
   },
   server: {

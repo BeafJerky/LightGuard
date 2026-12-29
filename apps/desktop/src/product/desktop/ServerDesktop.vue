@@ -18,7 +18,7 @@ import { APP_ICON_SIZES } from '../../desktop/appIcons';
 import DesktopWindow from './DesktopWindow.vue';
 import DesktopThemePicker from './DesktopThemePicker.vue';
 import {
-  DESKTOP_APPS,
+  allDesktopApps,
   appMeta,
   statusLabel,
   statusTone,
@@ -180,7 +180,7 @@ function onShellPointerMove(event: PointerEvent) {
 }
 
 const visibleApps = computed(() =>
-  DESKTOP_APPS.filter((app) => {
+  allDesktopApps().filter((app) => {
     if (app.key === 'files') return backendAvailable;
     if (app.key === 'docker') return dockerApi.available;
     return true;
@@ -188,12 +188,19 @@ const visibleApps = computed(() =>
 );
 const iconItems = computed(() =>
   visibleApps.value.map((app) => ({
-    app: app.key,
+    app: app.glyph ?? 'about',
     name: app.icon,
     label: app.title,
     tile: app.tile,
   })),
 );
+
+watch(visibleApps, (apps) => {
+  const available = new Set(apps.map((app) => app.key));
+  for (const win of [...windows.value]) {
+    if (!available.has(win.app)) close(win.app);
+  }
+});
 
 const startApps = computed(() => {
   const keyword = startQuery.value.trim().toLowerCase();
@@ -341,13 +348,25 @@ const connecting = computed(() => props.server.status === 'connecting');
 
 let timers: number[] = [];
 
+function openBootApp() {
+  if (allDesktopApps().some((app) => app.key === 'about')) open('about');
+}
+
+provide('lg:desktop-windows', windows);
+provide('lg:focus-window', (key: string) => focus(key));
+const overlayKey = computed(
+  () =>
+    `${startOpen.value}|${trayOpen.value}|${themeOpen.value}|${menuOpen.value}|${needsReconnect.value}|${booting.value}`,
+);
+provide('lg:desktop-overlay-key', overlayKey);
+
 onMounted(() => {
   document.addEventListener('keydown', onGlobalKey, true);
   document.addEventListener('click', closeMenusOnOutside);
   timers.push(window.setInterval(() => (now.value = new Date()), 20000));
   if (reduced.value === 'reduce') {
     booting.value = false;
-    open('about');
+    openBootApp();
     return;
   }
   bootStages.forEach((_, index) => {
@@ -360,7 +379,7 @@ onMounted(() => {
   timers.push(
     window.setTimeout(() => {
       booting.value = false;
-      open('about');
+      openBootApp();
     }, 1280),
   );
 });
@@ -516,7 +535,7 @@ async function onRetry() {
   >
     <div class="desk-wallpaper" aria-hidden="true" @click="onWallpaperClick" />
 
-    <nav v-if="currentChrome.menuBar" class="desk-menubar" aria-label="全局菜单栏">
+    <nav v-if="currentChrome.menuBar" class="desk-menubar" data-lg-occluder aria-label="全局菜单栏">
       <div class="desk-menubar__left">
         <button type="button" class="desk-menubar__brand" aria-label="LightGuard" aria-haspopup="menu" @click.stop="toggleMenu('app')">
           <BrandMark :size="16" radius="4px" />
@@ -532,7 +551,7 @@ async function onRetry() {
           >
             {{ group.label }}
           </button>
-          <div v-if="menuOpen === group.id" class="desk-menubar__menu" role="menu">
+          <div v-if="menuOpen === group.id" class="desk-menubar__menu" role="menu" data-lg-occluder>
             <button
               v-for="item in group.items"
               :key="item.label"
@@ -562,7 +581,7 @@ async function onRetry() {
       </div>
     </nav>
 
-    <header v-if="barVisible" ref="barEl" class="conn-bar" aria-label="SSH 会话状态">
+    <header v-if="barVisible" ref="barEl" class="conn-bar" data-lg-occluder aria-label="SSH 会话状态">
       <div class="conn-bar__identity">
         <button type="button" class="conn-bar__back" aria-label="返回控制台" @click="goConsole">
           <LgIcon name="chevron-left" :size="13" />
@@ -641,8 +660,8 @@ async function onRetry() {
       @disconnect="onDisconnect"
     />
 
-    <div v-if="startOpen" class="desk-scrim" @click="startOpen = false" />
-    <section v-if="startOpen" class="desk-start" role="dialog" aria-label="开始菜单">
+    <div v-if="startOpen" class="desk-scrim" data-lg-occluder @click="startOpen = false" />
+    <section v-if="startOpen" class="desk-start" role="dialog" aria-label="开始菜单" data-lg-occluder>
       <header class="desk-start__head">
         <span class="desk-start__avatar"><LgIcon name="server" :size="20" /></span>
         <div>
@@ -670,7 +689,7 @@ async function onRetry() {
             @click="openApp(app.key)"
           >
             <AppIcon
-              :app="app.key"
+              :app="app.glyph ?? 'about'"
               :tile="app.tile"
               :size="APP_ICON_SIZES.start.tile"
               :glyph="APP_ICON_SIZES.start.glyph"
@@ -695,8 +714,8 @@ async function onRetry() {
       </footer>
     </section>
 
-    <div v-if="trayOpen" class="desk-scrim" @click="trayOpen = false" />
-    <section v-if="trayOpen" class="desk-tray" role="dialog" aria-label="系统托盘">
+    <div v-if="trayOpen" class="desk-scrim" data-lg-occluder @click="trayOpen = false" />
+    <section v-if="trayOpen" class="desk-tray" role="dialog" aria-label="系统托盘" data-lg-occluder>
       <header class="desk-tray__head">
         <BrandMark class="desk-tray__mark" :size="26" radius="8px" />
         <div>
@@ -710,9 +729,9 @@ async function onRetry() {
       </div>
     </section>
 
-    <DesktopThemePicker :open="themeOpen" :active-id="activeThemeId" @select="onSelectTheme" />
+    <DesktopThemePicker :open="themeOpen" :active-id="activeThemeId" data-lg-occluder @select="onSelectTheme" />
 
-    <footer ref="dockEl" class="desk-taskbar">
+    <footer ref="dockEl" class="desk-taskbar" data-lg-occluder>
       <div class="desk-taskbar__left">
         <button
           type="button"
@@ -746,7 +765,7 @@ async function onRetry() {
           @click="toggleTaskbar(app.key)"
         >
           <AppIcon
-            :app="app.key"
+            :app="app.glyph ?? 'about'"
             :tile="app.tile"
             :size="narrowShell ? APP_ICON_SIZES.narrowTaskbar.tile : APP_ICON_SIZES.taskbar.tile"
             :glyph="narrowShell ? APP_ICON_SIZES.narrowTaskbar.glyph : APP_ICON_SIZES.taskbar.glyph"
@@ -788,7 +807,7 @@ async function onRetry() {
       </div>
     </footer>
 
-    <div v-if="!booting && needsReconnect" class="desk-offline" role="alertdialog" aria-label="连接状态">
+    <div v-if="!booting && needsReconnect" class="desk-offline" role="alertdialog" aria-label="连接状态" data-lg-occluder>
       <div class="desk-offline__card">
         <span class="desk-offline__icon" :class="{ 'is-spinning': connecting }">
           <LgIcon :name="connecting ? 'refresh' : 'alert'" :size="22" />
@@ -814,7 +833,7 @@ async function onRetry() {
       </div>
     </div>
 
-    <div v-if="booting" class="desk-boot" role="status" aria-live="polite">
+    <div v-if="booting" class="desk-boot" role="status" aria-live="polite" data-lg-occluder>
       <div class="desk-boot__card">
         <BrandMark class="desk-boot__mark" :size="52" radius="15px" />
         <h1>LightGuard</h1>

@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { LgButton, LgIcon, LgStatusPill } from '@lightguard/lightui';
-import { round } from '../data';
-import { refreshServer } from '../store';
-import { toast } from '../ui';
-import type { Server } from '../types';
+import {
+  pluginToast,
+  refreshPluginServer,
+  type PluginServerContext,
+} from '@lightguard/plugin-sdk';
 
-const props = defineProps<{ server: Server }>();
+const props = defineProps<{ server: PluginServerContext }>();
+
+const round = (value: number, digits = 0) => {
+  const p = 10 ** digits;
+  return Math.round(value * p) / p;
+};
 
 const busy = ref(false);
 
@@ -54,15 +60,19 @@ async function rescan() {
   if (busy.value) return;
   busy.value = true;
   try {
-    const updated = await refreshServer(props.server.id);
-    if (updated) {
-      toast({
-        title: '磁盘信息已刷新',
-        message: `已读取 ${updated.disks.length} 个挂载点，仅只读采集。`,
-        tone: 'success',
-        duration: 2200,
-      });
-    }
+    await refreshPluginServer();
+    pluginToast({
+      title: '磁盘信息已刷新',
+      message: '已重新读取挂载点，仅只读采集。',
+      tone: 'success',
+      duration: 2200,
+    });
+  } catch (error) {
+    pluginToast({
+      title: '刷新失败',
+      message: error instanceof Error ? error.message : String(error),
+      tone: 'warning',
+    });
   } finally {
     busy.value = false;
   }

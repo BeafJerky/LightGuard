@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { themes } from '@lightguard/lightui';
-import { DESKTOP_APPS } from '../product/desktop/apps';
+import { BASE_DESKTOP_APPS, DESKTOP_APPS } from '../product/desktop/apps';
 import {
   APP_GLYPHS,
   APP_ICON_SIZES,
@@ -24,13 +24,17 @@ const expectedScheme: Record<string, 'a' | 'b'> = {
 };
 
 describe('app icon glyphs', () => {
-  it('provides filled glyph parts for every desktop app', () => {
-    expect(Object.keys(APP_GLYPHS).sort()).toEqual(DESKTOP_APPS.map((app) => app.key).sort());
-    for (const app of DESKTOP_APPS) {
-      const parts = APP_GLYPHS[app.key];
-      expect(parts.length, app.key).toBeGreaterThan(0);
+  it('provides filled glyph parts for every desktop app and bundled plugin glyph', () => {
+    const glyphKeys = new Set<string>(BASE_DESKTOP_APPS.map((app) => app.glyph ?? app.key));
+    for (const bundled of ['about', 'disks', 'network']) glyphKeys.add(bundled);
+    for (const key of Object.keys(APP_GLYPHS)) {
+      expect(glyphKeys.has(key), key).toBe(true);
+    }
+    for (const key of glyphKeys) {
+      const parts = APP_GLYPHS[key as keyof typeof APP_GLYPHS];
+      expect(parts.length, key).toBeGreaterThan(0);
       for (const part of parts) {
-        expect(/^[Mm]/.test(part.d), app.key).toBe(true);
+        expect(/^[Mm]/.test(part.d), key).toBe(true);
         if (part.mode === 'stroke') expect(part.strokeWidth).toBeGreaterThan(0);
       }
     }

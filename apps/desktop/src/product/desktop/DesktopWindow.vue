@@ -246,6 +246,8 @@ onBeforeUnmount(() => {
 <template>
   <section
     ref="root"
+    :data-lg-win="win.app"
+    :data-lg-win-z="win.z"
     class="lgdesk-win"
     :class="{
       'is-active': active,
@@ -325,6 +327,7 @@ onBeforeUnmount(() => {
     >
       <DesktopAppHost
         :app="win.app"
+        :win="win"
         :server="server"
         :session="session"
         :started-at="startedAt"

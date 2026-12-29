@@ -25,6 +25,7 @@ import { restartMonitor, startMonitor, stopMonitor } from './product/monitor';
 import { navigateTo, route, routeTitle, startRouter } from './product/router';
 import { startUpdateWatcher, updateController } from './product/updater';
 import { syncAppIcons } from './product/osIcon';
+import { startPluginBridge } from './product/plugins/bridge';
 import { isTauriRuntime } from './product/ssh/tauri';
 import { renderSettings } from './render/settings';
 
@@ -74,10 +75,12 @@ watchEffect(() => {
 });
 
 let stopUpdateWatcher: (() => void) | undefined;
+let stopPluginBridge: (() => void) | undefined;
 
 onMounted(() => {
   restartLiveUpdates();
   startMonitor();
+  stopPluginBridge = startPluginBridge();
   if (!backendAvailable) return;
   void syncAutostart();
   stopUpdateWatcher = startUpdateWatcher(updateController);
@@ -87,6 +90,7 @@ onBeforeUnmount(() => {
   stopLiveUpdates();
   stopMonitor();
   stopUpdateWatcher?.();
+  stopPluginBridge?.();
 });
 
 watch(

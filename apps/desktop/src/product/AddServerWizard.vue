@@ -332,6 +332,7 @@ function onShow(value: boolean) {
 
 <template>
   <LgModal
+    data-lg-occluder
     :show="wizardOpen"
     preset="card"
     class="wizard"

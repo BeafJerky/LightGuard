@@ -9,15 +9,35 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "esModuleInterop": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client"],
+    "types": [
+      "vite/client"
+    ],
     "baseUrl": ".",
     "paths": {
-      "@lightui": ["../../packages/lightui/src"],
-      "@lightui/*": ["../../packages/lightui/src/*"]
+      "@lightui": [
+        "../../packages/lightui/src"
+      ],
+      "@lightui/*": [
+        "../../packages/lightui/src/*"
+      ],
+      "@lightguard/plugin-sdk": [
+        "../../packages/plugin-sdk/src"
+      ]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue", "vite.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.vue",
+    "plugins/**/*.ts",
+    "plugins/**/*.vue",
+    "vite.config.ts"
+  ]
 }

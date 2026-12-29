@@ -1,18 +1,19 @@
 {
   "name": "@lightguard/desktop",
-  "version": "0.23.1",
+  "version": "0.24.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5178 --strictPort",
-    "build": "vue-tsc --noEmit && vite build",
+    "dev": "node scripts/build-plugins.mjs && vite --port 5178 --strictPort",
+    "build": "node scripts/build-plugins.mjs && vue-tsc --noEmit && vite build",
     "preview": "vite preview --port 5179 --strictPort",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "tauri": "tauri",
     "shell:build": "cargo build --manifest-path shell-ext/Cargo.toml --release --target-dir src-tauri/target/shell-ext",
     "desktop:dev": "tauri dev",
-    "desktop:build": "pnpm shell:build && tauri build"
+    "desktop:build": "pnpm shell:build && tauri build",
+    "plugins:build": "node scripts/build-plugins.mjs"
   },
   "dependencies": {
     "@lightguard/lightui": "workspace:*",
@@ -24,7 +25,8 @@
     "@vueuse/core": "^15.0.0",
     "motion-v": "^2.8.0",
     "naive-ui": "^2.45.3",
-    "vue": "^3.5.44"
+    "vue": "^3.5.44",
+    "@lightguard/plugin-sdk": "workspace:*"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.4",

@@ -2792,7 +2792,7 @@ dependencies = [
 
 [[package]]
 name = "lightguard"
-version = "0.23.1"
+version = "0.24.0"
 dependencies = [
  "aes-gcm 0.10.3",
  "base64 0.22.1",
@@ -2829,6 +2829,8 @@ dependencies = [
  "windows-core",
  "windows-sys 0.59.0",
  "winreg 0.55.0",
+ "wry",
+ "zip",
 ]
 
 [[package]]
@@ -5801,6 +5803,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",

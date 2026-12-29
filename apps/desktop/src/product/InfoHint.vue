@@ -25,7 +25,7 @@ function hide() {
     >
       <LgIcon name="info" :size="14" />
     </button>
-    <span v-if="open" class="info-hint__bubble" role="tooltip">{{ text }}</span>
+    <span v-if="open" class="info-hint__bubble" role="tooltip" data-lg-occluder>{{ text }}</span>
   </span>
 </template>
 

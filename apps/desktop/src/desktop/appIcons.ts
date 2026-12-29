@@ -11,7 +11,8 @@ export type AppIconKey =
   | 'files'
   | 'transfers'
   | 'terminal'
-  | 'docker';
+  | 'docker'
+  | 'store';
 
 export type AppIconScheme = 'a' | 'b';
 
@@ -65,6 +66,7 @@ const TILE_COLOR_TOKEN: Record<string, keyof ThemeColors> = {
   'tile-transfers': 'info',
   'tile-terminal': 'textSecondary',
   'tile-docker': 'info',
+  'tile-store': 'primary',
 };
 
 const DARK_INK = '#06101c';
@@ -127,6 +129,12 @@ export const APP_GLYPHS: Record<AppIconKey, AppGlyphPart[]> = {
     { d: 'M12 2.2 21 7.2l-9 5-9-5 9-5Z' },
     { d: 'M3 10.2 12 15.2l9-5v2.4l-9 5-9-5v-2.4Z' },
     { d: 'M3 15.2 12 20.2l9-5v2.4l-9 5-9-5v-2.4Z' },
+  ],
+  store: [
+    {
+      d: 'M5.2 8.2h13.6l1 11.6a1.6 1.6 0 0 1-1.6 1.8H5.8a1.6 1.6 0 0 1-1.6-1.8l1-11.6Zm3.9-1.1a2.9 2.9 0 0 1 5.8 0v1.2a.9.9 0 0 1-1.8 0V7.1a1.1 1.1 0 0 0-2.2 0v1.2a.9.9 0 0 1-1.8 0V7.1Z',
+    },
+    { d: 'M7.6 11.4h8.8v1.8H7.6zM8.6 14.8h6.8V16.6H8.6z' },
   ],
 };
 

@@ -352,13 +352,7 @@ function openBootApp() {
   if (allDesktopApps().some((app) => app.key === 'about')) open('about');
 }
 
-provide('lg:desktop-windows', windows);
 provide('lg:focus-window', (key: string) => focus(key));
-const overlayKey = computed(
-  () =>
-    `${startOpen.value}|${trayOpen.value}|${themeOpen.value}|${menuOpen.value}|${needsReconnect.value}|${booting.value}`,
-);
-provide('lg:desktop-overlay-key', overlayKey);
 
 onMounted(() => {
   document.addEventListener('keydown', onGlobalKey, true);

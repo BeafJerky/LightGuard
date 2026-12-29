@@ -105,26 +105,33 @@ export interface ToastInput {
   duration?: number;
 }
 
-interface PluginInitial {
-  pluginId: string;
-  themeVars: Record<string, string>;
-  themeMode: string;
-  context: PluginServerContext | null;
-}
-
-declare global {
-  interface Window {
-    __lgInitial?: PluginInitial;
-    __lgLast?: {
-      theme: PluginThemePayload | null;
-      context: PluginServerContext | null;
-    };
-    __lgInvoke?: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
-  }
+interface HostMessage {
+  lg?: string;
+  id?: unknown;
+  method?: unknown;
+  params?: unknown;
+  ok?: unknown;
+  result?: unknown;
+  error?: unknown;
+  context?: unknown;
+  themeVars?: unknown;
+  themeMode?: unknown;
+  vars?: unknown;
+  mode?: unknown;
 }
 
 const server = ref<PluginServerContext | null>(null);
-let initialized = false;
+const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+let seq = 0;
+let started = false;
+
+function postToHost(message: Record<string, unknown>) {
+  try {
+    window.parent.postMessage(message, '*');
+  } catch {
+    /* host bridge unavailable */
+  }
+}
 
 function applyTheme(payload: PluginThemePayload | null | undefined) {
   if (!payload) return;
@@ -138,28 +145,54 @@ function applyTheme(payload: PluginThemePayload | null | undefined) {
   }
 }
 
-export function initPluginRuntime(): void {
-  if (initialized || typeof window === 'undefined') return;
-  initialized = true;
-  const initial = window.__lgInitial;
-  const last = window.__lgLast;
-  applyTheme(
-    last?.theme ??
-      (initial
-        ? { vars: initial.themeVars ?? {}, mode: initial.themeMode ?? 'dark' }
-        : null),
+export function initPluginRuntime(): Promise<void> {
+  if (started) return Promise.resolve();
+  started = true;
+  window.addEventListener('message', (event: MessageEvent) => {
+    const data = event.data as HostMessage | null;
+    if (!data || typeof data !== 'object' || typeof data.lg !== 'string') return;
+    if (data.lg === 'init') {
+      applyTheme({
+        vars: (data.themeVars ?? {}) as Record<string, string>,
+        mode: typeof data.themeMode === 'string' ? data.themeMode : 'dark',
+      });
+      server.value = (data.context as PluginServerContext | null) ?? null;
+      return;
+    }
+    if (data.lg === 'context') {
+      server.value = (data.context as PluginServerContext | null) ?? null;
+      return;
+    }
+    if (data.lg === 'theme') {
+      applyTheme({
+        vars: (data.vars ?? {}) as Record<string, string>,
+        mode: typeof data.mode === 'string' ? data.mode : 'dark',
+      });
+      return;
+    }
+    if (data.lg === 'response') {
+      const id = Number(data.id);
+      const item = pending.get(id);
+      if (!item) return;
+      pending.delete(id);
+      if (data.ok === true) item.resolve(data.result);
+      else {
+        item.reject(new Error(typeof data.error === 'string' ? data.error : '插件调用失败'));
+      }
+    }
+  });
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      postToHost({ lg: 'focus' });
+    },
+    true,
   );
-  server.value = last?.context ?? initial?.context ?? null;
-  window.addEventListener('lg:context', (event) => {
-    server.value = (event as CustomEvent).detail as PluginServerContext;
-  });
-  window.addEventListener('lg:theme', (event) => {
-    applyTheme((event as CustomEvent).detail as PluginThemePayload);
-  });
+  postToHost({ lg: 'ready' });
+  return Promise.resolve();
 }
 
 export function usePluginServer(): Ref<PluginServerContext | null> {
-  initPluginRuntime();
   return server;
 }
 
@@ -167,9 +200,11 @@ export function invokePlugin<T = unknown>(
   method: string,
   params: Record<string, unknown> = {},
 ): Promise<T> {
-  const invoke = window.__lgInvoke;
-  if (!invoke) return Promise.reject(new Error('插件宿主桥不可用'));
-  return invoke(method, params) as Promise<T>;
+  return new Promise<T>((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+    postToHost({ lg: 'request', id, method, params });
+  });
 }
 
 export async function refreshPluginServer(): Promise<void> {

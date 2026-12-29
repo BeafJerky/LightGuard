@@ -5,5 +5,6 @@ import '../../shared/plugin.css';
 import { initPluginRuntime } from '@lightguard/plugin-sdk';
 import Root from './Root.vue';
 
-initPluginRuntime();
-createApp(Root).mount('#app');
+void initPluginRuntime().then(() => {
+  createApp(Root).mount('#app');
+});

@@ -1,4 +1,4 @@
-pub mod host;
+pub mod assets;
 pub mod manifest;
 pub mod package;
 pub mod runtime;

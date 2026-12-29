@@ -3,7 +3,7 @@ body {
   min-height: 100%;
   margin: 0;
   padding: 0;
-  background: var(--lg-bg, #070b12);
+  background: var(--lg-bg, transparent);
   color: var(--lg-text, #e8eff9);
 }
 

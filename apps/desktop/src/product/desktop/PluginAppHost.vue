@@ -1,30 +1,25 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePreferredDark } from '@vueuse/core';
 import { LgButton } from '@lightguard/lightui';
 import { state } from '../store';
-import { confirmState, toasts } from '../ui';
 import { isTauriRuntime, listenEvent } from '../ssh/tauri';
 import type { Server } from '../types';
 import { pluginApi } from '../plugins/api';
 import { pluginContextOf, pluginThemeOf } from '../plugins/store';
-import type { DesktopWindowState } from './useDesktopWindows';
 
 const props = defineProps<{
   pluginId: string;
   server: Server;
-  win: DesktopWindowState;
 }>();
 
-const root = ref<HTMLElement | null>(null);
+const frame = ref<HTMLIFrameElement | null>(null);
 const status = ref<'opening' | 'ready' | 'error'>('opening');
 const errorMessage = ref('');
+const frameUrl = ref('');
 const desktopRuntime = isTauriRuntime();
 const prefersDark = usePreferredDark();
 const desktopTheme = computed(() => state.themes.desktop);
-
-const windows = inject<Ref<DesktopWindowState[]>>('lg:desktop-windows', ref([]));
-const overlayKey = inject<Ref<string>>('lg:desktop-overlay-key', ref(''));
 const focusWindow = inject<(key: string) => void>('lg:focus-window', () => undefined);
 
 const safeServerId = props.server.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'server';
@@ -33,129 +28,96 @@ const instanceId = `plugin-${props.pluginId}-${safeServerId}`;
 let opened = false;
 let opening = false;
 let disposed = false;
-let raf = 0;
+let ready = false;
+let readyTimer: number | undefined;
 const cleanups: Array<() => void> = [];
-let observer: MutationObserver | null = null;
 
-interface Layout {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  masks: number[][];
-  visible: boolean;
-}
-
-function visibleRect(element: Element): DOMRect | null {
-  const rect = element.getBoundingClientRect();
-  if (rect.width < 1 || rect.height < 1) return null;
-  const style = window.getComputedStyle(element);
-  if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return null;
-  return rect;
-}
-
-function collectMasks(rect: DOMRect, ownRoot: HTMLElement): number[][] {
-  const masks: number[][] = [];
-  const bounds = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
-  const push = (other: DOMRect) => {
-    const left = Math.max(bounds.left, other.left);
-    const top = Math.max(bounds.top, other.top);
-    const right = Math.min(bounds.right, other.right);
-    const bottom = Math.min(bounds.bottom, other.bottom);
-    if (right - left >= 1 && bottom - top >= 1) {
-      masks.push([left, top, right - left, bottom - top]);
-    }
-  };
-  const ownWindow = ownRoot.closest('[data-lg-win]') as HTMLElement | null;
-  const ownZ = Number(ownWindow?.dataset.lgWinZ ?? 0);
-  for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-lg-win]'))) {
-    if (element === ownWindow) continue;
-    const z = Number(element.dataset.lgWinZ ?? 0);
-    if (!Number.isFinite(z) || z <= ownZ) continue;
-    const other = visibleRect(element);
-    if (other) push(other);
-  }
-  for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-lg-occluder]'))) {
-    if (ownRoot.contains(element)) continue;
-    const other = visibleRect(element);
-    if (other) push(other);
-  }
-  return masks;
-}
-
-function buildLayout(): Layout | null {
-  const element = root.value;
-  if (!element) return null;
-  const rect = element.getBoundingClientRect();
-  if (rect.width < 1 || rect.height < 1) {
-    return { x: 0, y: 0, w: 0, h: 0, masks: [], visible: false };
-  }
-  // 非最大化时给窗口边缘的缩放把手让出 6px，避免被原生子窗口覆盖。
-  const edge = props.win.maximized ? 0 : 6;
-  const x = rect.left + edge;
-  const y = rect.top;
-  const w = Math.max(0, rect.width - edge * 2);
-  const h = Math.max(0, rect.height - edge);
-  if (w < 1 || h < 1) {
-    return { x: 0, y: 0, w: 0, h: 0, masks: [], visible: false };
-  }
-  const surface = new DOMRect(x, y, w, h);
-  return {
-    x,
-    y,
-    w,
-    h,
-    masks: collectMasks(surface, element),
-    visible: !props.win.minimized,
-  };
-}
-
-async function syncNow() {
-  if (!desktopRuntime || !opened || disposed) return;
-  const layout = buildLayout();
-  if (!layout) return;
+function postToFrame(message: Record<string, unknown>) {
+  const target = frame.value?.contentWindow;
+  if (!target) return;
   try {
-    await pluginApi.windowSync({ instanceId, ...layout });
+    target.postMessage(message, '*');
   } catch {
-    /* transient sync errors are retried on the next layout change */
+    /* iframe may be navigating */
   }
 }
 
-function scheduleSync() {
-  if (raf) return;
-  raf = window.requestAnimationFrame(() => {
-    raf = 0;
-    void syncNow();
+function clearReadyTimer() {
+  if (readyTimer !== undefined) {
+    window.clearTimeout(readyTimer);
+    readyTimer = undefined;
+  }
+}
+
+function onFrameReady() {
+  clearReadyTimer();
+  ready = true;
+  status.value = 'ready';
+  const theme = pluginThemeOf(desktopTheme.value, prefersDark.value);
+  postToFrame({
+    lg: 'init',
+    context: pluginContextOf(props.server),
+    themeVars: theme.vars,
+    themeMode: theme.mode,
   });
 }
 
-function involvesOccluder(node: Node | null): boolean {
-  let element: Element | null =
-    node instanceof Element ? node : node ? node.parentElement : null;
-  if (!element) return false;
-  if (element.closest('[data-lg-occluder]')) return true;
-  return Boolean(element.querySelector?.('[data-lg-occluder]'));
+async function handleRequest(id: number, method: string, params: Record<string, unknown>) {
+  try {
+    const result = await pluginApi.call(instanceId, method, params);
+    postToFrame({ lg: 'response', id, ok: true, result: result ?? null });
+  } catch (error) {
+    postToFrame({
+      lg: 'response',
+      id,
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+function onWindowMessage(event: MessageEvent) {
+  const target = frame.value?.contentWindow;
+  if (!target || event.source !== target) return;
+  const data = event.data as Record<string, unknown> | null;
+  if (!data || typeof data !== 'object' || typeof data.lg !== 'string') return;
+  if (data.lg === 'ready') {
+    onFrameReady();
+    return;
+  }
+  if (data.lg === 'focus') {
+    focusWindow(props.pluginId);
+    return;
+  }
+  if (data.lg === 'request') {
+    const id = Number(data.id);
+    const method = typeof data.method === 'string' ? data.method : '';
+    const params =
+      data.params && typeof data.params === 'object'
+        ? (data.params as Record<string, unknown>)
+        : {};
+    if (!Number.isFinite(id) || !method) return;
+    void handleRequest(id, method, params);
+  }
 }
 
 async function openNow() {
   if (!desktopRuntime || opening || disposed) return;
-  const layout = buildLayout();
-  if (!layout) return;
   opening = true;
   status.value = 'opening';
   errorMessage.value = '';
+  ready = false;
+  clearReadyTimer();
   try {
-    await pluginApi.windowOpen({
+    if (opened || frameUrl.value) {
+      opened = false;
+      frameUrl.value = '';
+      await pluginApi.windowClose(instanceId).catch(() => undefined);
+    }
+    const result = await pluginApi.windowOpen({
       instanceId,
       pluginId: props.pluginId,
       serverId: props.server.id,
-      x: layout.x,
-      y: layout.y,
-      w: layout.w,
-      h: layout.h,
-      masks: layout.masks,
-      visible: layout.visible,
-      theme: pluginThemeOf(desktopTheme.value, prefersDark.value),
       context: pluginContextOf(props.server),
     });
     opening = false;
@@ -164,8 +126,13 @@ async function openNow() {
       return;
     }
     opened = true;
-    status.value = 'ready';
-    scheduleSync();
+    frameUrl.value = result.url;
+    readyTimer = window.setTimeout(() => {
+      if (!ready && opened && !disposed) {
+        status.value = 'error';
+        errorMessage.value = '插件界面加载超时，请重试或从软件商店重新安装。';
+      }
+    }, 10000);
   } catch (error) {
     opening = false;
     opened = false;
@@ -180,16 +147,16 @@ onMounted(() => {
     errorMessage.value = '插件应用仅在桌面端运行。';
     return;
   }
-  cleanups.push(
-    listenEvent<{ instanceId: string }>('plugin://focus', (payload) => {
-      if (payload?.instanceId === instanceId) focusWindow(props.pluginId);
-    }),
-  );
+  window.addEventListener('message', onWindowMessage);
+  cleanups.push(() => window.removeEventListener('message', onWindowMessage));
   cleanups.push(
     listenEvent<{ instanceId: string; reason?: string }>('plugin://closed', (payload) => {
       if (payload?.instanceId !== instanceId || disposed) return;
       if (!opened) return;
       opened = false;
+      ready = false;
+      frameUrl.value = '';
+      clearReadyTimer();
       status.value = 'error';
       errorMessage.value =
         payload.reason === 'closed'
@@ -197,96 +164,31 @@ onMounted(() => {
           : '插件进程意外退出，可以从软件商店重装或重新打开。';
     }),
   );
-
-  if (root.value) {
-    const resizeObserver = new ResizeObserver(() => scheduleSync());
-    resizeObserver.observe(root.value);
-    cleanups.push(() => resizeObserver.disconnect());
-  }
-  window.addEventListener('resize', scheduleSync);
-  cleanups.push(() => window.removeEventListener('resize', scheduleSync));
-
-  if (typeof MutationObserver !== 'undefined') {
-    observer = new MutationObserver((mutations) => {
-      let relevant = false;
-      for (const mutation of mutations) {
-        if (involvesOccluder(mutation.target)) {
-          relevant = true;
-          break;
-        }
-        for (const node of Array.from(mutation.addedNodes)) {
-          if (involvesOccluder(node)) {
-            relevant = true;
-            break;
-          }
-        }
-        if (relevant) break;
-      }
-      if (relevant) scheduleSync();
-    });
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class', 'style', 'hidden'],
-    });
-    cleanups.push(() => observer?.disconnect());
-  }
-
-  watch(
-    () => [
-      props.win.x,
-      props.win.y,
-      props.win.w,
-      props.win.h,
-      props.win.z,
-      props.win.minimized,
-      props.win.maximized,
-    ],
-    scheduleSync,
-  );
-  watch(
-    () =>
-      windows.value
-        .map((win) => `${win.app}:${win.x}:${win.y}:${win.w}:${win.h}:${win.z}:${win.minimized ? 1 : 0}:${win.maximized ? 1 : 0}`)
-        .join('|'),
-    scheduleSync,
-  );
-  watch(() => overlayKey.value, scheduleSync);
-  watch(() => toasts.length, scheduleSync);
-  watch(confirmState, scheduleSync);
-
   watch(
     () => JSON.stringify(pluginContextOf(props.server)),
     () => {
       if (!opened) return;
-      void pluginApi
-        .windowContext(instanceId, pluginContextOf(props.server))
-        .catch(() => undefined);
+      const context = pluginContextOf(props.server);
+      void pluginApi.windowContext(instanceId, context).catch(() => undefined);
+      if (ready) postToFrame({ lg: 'context', context });
     },
   );
   watch(
     () => JSON.stringify(pluginThemeOf(desktopTheme.value, prefersDark.value)),
     () => {
-      if (!opened) return;
-      void pluginApi
-        .windowTheme(instanceId, pluginThemeOf(desktopTheme.value, prefersDark.value))
-        .catch(() => undefined);
+      if (!ready) return;
+      const theme = pluginThemeOf(desktopTheme.value, prefersDark.value);
+      postToFrame({ lg: 'theme', vars: theme.vars, mode: theme.mode });
     },
   );
-
   void openNow();
 });
 
 onBeforeUnmount(() => {
   disposed = true;
-  if (raf) {
-    window.cancelAnimationFrame(raf);
-    raf = 0;
-  }
+  clearReadyTimer();
   for (const cleanup of cleanups) cleanup();
   cleanups.length = 0;
-  observer = null;
   if (desktopRuntime && (opened || opening)) {
     opened = false;
     void pluginApi.windowClose(instanceId).catch(() => undefined);
@@ -295,7 +197,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="plugin-host">
+  <div class="plugin-host">
+    <iframe
+      v-if="frameUrl"
+      ref="frame"
+      class="plugin-host__frame"
+      :src="frameUrl"
+      :title="pluginId"
+      sandbox="allow-scripts"
+      referrerpolicy="no-referrer"
+    />
     <div v-if="status !== 'ready'" class="plugin-host__state">
       <template v-if="status === 'error'">
         <strong>插件未能启动</strong>
@@ -318,6 +229,15 @@ onBeforeUnmount(() => {
   background: var(--lg-bg);
 }
 
+.plugin-host__frame {
+  display: block;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+
 .plugin-host__state {
   position: absolute;
   inset: 0;
@@ -327,6 +247,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: var(--lg-space-10);
   padding: var(--lg-space-24);
+  background: var(--lg-bg);
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-sm);
   text-align: center;

@@ -30,24 +30,11 @@ export interface PluginWindowOpenInput {
   instanceId: string;
   pluginId: string;
   serverId: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  masks: number[][];
-  visible: boolean;
-  theme: PluginThemePayload;
   context: unknown;
 }
 
-export interface PluginWindowSyncInput {
-  instanceId: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  masks: number[][];
-  visible: boolean;
+export interface PluginWindowOpenResult {
+  url: string;
 }
 
 type CoreModule = typeof import('@tauri-apps/api/core');
@@ -74,15 +61,11 @@ export const pluginApi = {
     pluginCall<void>('plugins_set_enabled', { id, enabled }),
   uninstall: (id: string) => pluginCall<void>('plugins_uninstall', { id }),
   windowOpen: (input: PluginWindowOpenInput) =>
-    pluginCall<void>('plugin_window_open', { input }),
-  windowSync: (input: PluginWindowSyncInput) =>
-    pluginCall<void>('plugin_window_sync', { input }),
-  windowTheme: (instanceId: string, theme: PluginThemePayload) =>
-    pluginCall<void>('plugin_window_theme', {
-      input: { instanceId, vars: theme.vars, mode: theme.mode },
-    }),
+    pluginCall<PluginWindowOpenResult>('plugin_window_open', { input }),
   windowContext: (instanceId: string, context: unknown) =>
     pluginCall<void>('plugin_window_context', { input: { instanceId, context } }),
+  call: (instanceId: string, method: string, params: Record<string, unknown>) =>
+    pluginCall<unknown>('plugin_call', { instanceId, method, params }),
   windowClose: (instanceId: string) =>
     pluginCall<void>('plugin_window_close', { instanceId }),
   closeAll: () => pluginCall<void>('plugins_close_all'),

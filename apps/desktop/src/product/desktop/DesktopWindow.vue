@@ -327,7 +327,6 @@ onBeforeUnmount(() => {
     >
       <DesktopAppHost
         :app="win.app"
-        :win="win"
         :server="server"
         :session="session"
         :started-at="startedAt"

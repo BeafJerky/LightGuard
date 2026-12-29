@@ -9,7 +9,6 @@ import StoreApp from './StoreApp.vue';
 import PluginAppHost from './PluginAppHost.vue';
 import TerminalApp from './TerminalApp.vue';
 import TransferApp from '../transfers/TransferApp.vue';
-import type { DesktopWindowState } from './useDesktopWindows';
 import type { Server } from '../types';
 
 const props = defineProps<{
@@ -17,7 +16,6 @@ const props = defineProps<{
   server: Server;
   session: string;
   startedAt: string;
-  win: DesktopWindowState;
 }>();
 
 const emit = defineEmits<{ disconnect: []; close: [] }>();
@@ -37,7 +35,7 @@ const isPlugin = computed(() => props.app !== 'store' && !LEGACY_KEYS.has(props.
 
 <template>
   <StoreApp v-if="app === 'store'" />
-  <PluginAppHost v-else-if="isPlugin" :plugin-id="app" :server="server" :win="win" />
+  <PluginAppHost v-else-if="isPlugin" :plugin-id="app" :server="server" />
   <PerformanceApp v-else-if="app === 'performance'" :server="server" />
   <ProcessesApp v-else-if="app === 'processes'" :server="server" />
   <ConnectionApp

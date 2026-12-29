@@ -1,22 +1,23 @@
-import { nextTick, reactive, ref } from 'vue';
+import { nextTick, reactive } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from '../types';
-import type { DesktopWindowState } from './useDesktopWindows';
 
 const api = vi.hoisted(() => ({
-  windowOpen: vi.fn(async (_input: unknown) => undefined),
-  windowSync: vi.fn(async (_input: unknown) => undefined),
-  windowTheme: vi.fn(async (_instanceId: string, _theme: unknown) => undefined),
+  windowOpen: vi.fn(async (_input: unknown) => ({
+    url: 'http://127.0.0.1:4321/plugin/token/index.html',
+  })),
   windowContext: vi.fn(async (_instanceId: string, _context: unknown) => undefined),
+  call: vi.fn(async (_instanceId: string, _method: string, _params: Record<string, unknown>) => 'ok'),
   windowClose: vi.fn(async (_instanceId: string) => undefined),
 }));
 const listeners = vi.hoisted(() => new Map<string, (payload: unknown) => void>());
-const state = vi.hoisted(() => ({ themes: { desktop: 'dark' } }));
 
 vi.mock('../plugins/api', () => ({ pluginApi: api }));
-vi.mock('../store', () => ({ state }));
-vi.mock('../ui', () => ({ confirmState: ref(null), toasts: reactive([]) }));
+vi.mock('../store', async () => {
+  const { reactive: makeReactive } = await import('vue');
+  return { state: makeReactive({ themes: { desktop: 'dark' } }) };
+});
 vi.mock('../ssh/tauri', () => ({
   isTauriRuntime: () => true,
   listenEvent: (event: string, handler: (payload: unknown) => void) => {
@@ -25,27 +26,12 @@ vi.mock('../ssh/tauri', () => ({
   },
 }));
 vi.mock('@vueuse/core', async () => {
-  const { ref: makeRef } = await import('vue');
-  return { usePreferredDark: () => makeRef(false) };
+  const { ref } = await import('vue');
+  return { usePreferredDark: () => ref(false) };
 });
 
 import PluginAppHost from './PluginAppHost.vue';
-
-function makeRect(left: number, top: number, width: number, height: number): DOMRect {
-  return {
-    left,
-    top,
-    width,
-    height,
-    right: left + width,
-    bottom: top + height,
-    x: left,
-    y: top,
-    toJSON: () => ({}),
-  } as DOMRect;
-}
-
-const RECTS = new Map<string, DOMRect>();
+import { state } from '../store';
 
 function makeServer(): Server {
   return {
@@ -56,125 +42,64 @@ function makeServer(): Server {
   } as unknown as Server;
 }
 
-function makeWin(over: Partial<DesktopWindowState> = {}): DesktopWindowState {
-  return {
-    app: 'about',
-    x: 100,
-    y: 80,
-    w: 760,
-    h: 520,
-    z: 5,
-    minimized: false,
-    maximized: false,
-    restore: null,
-    ...over,
-  };
+function fakeFrameWindow(frame: HTMLIFrameElement) {
+  const fake = { postMessage: vi.fn() };
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: fake });
+  return fake;
 }
 
-let originalRect: typeof HTMLElement.prototype.getBoundingClientRect;
-let originalRaf: typeof window.requestAnimationFrame;
-let originalCancelRaf: typeof window.cancelAnimationFrame;
-let originalResizeObserver: typeof ResizeObserver | undefined;
-
-class FakeResizeObserver {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
+function dispatchFromFrame(frame: HTMLIFrameElement, data: unknown) {
+  const source = frame.contentWindow;
+  const event = new MessageEvent('message', { data });
+  Object.defineProperty(event, 'source', { value: source });
+  window.dispatchEvent(event);
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   listeners.clear();
-  RECTS.clear();
-  originalRect = HTMLElement.prototype.getBoundingClientRect;
-  originalRaf = window.requestAnimationFrame;
-  originalCancelRaf = window.cancelAnimationFrame;
-  originalResizeObserver = globalThis.ResizeObserver;
-  window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
-    cb(0);
-    return 1;
-  }) as typeof window.requestAnimationFrame;
-  window.cancelAnimationFrame = (() => undefined) as typeof window.cancelAnimationFrame;
-  globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
-  HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRect() {
-    const element = this as HTMLElement;
-    if (element.classList.contains('plugin-host')) return makeRect(100, 80, 760, 520);
-    const key = element.dataset.rectKey;
-    if (key && RECTS.has(key)) return RECTS.get(key) as DOMRect;
-    return makeRect(0, 0, 0, 0);
-  };
+  state.themes.desktop = 'dark';
 });
 
 afterEach(() => {
-  HTMLElement.prototype.getBoundingClientRect = originalRect;
-  window.requestAnimationFrame = originalRaf;
-  window.cancelAnimationFrame = originalCancelRaf;
-  if (originalResizeObserver) globalThis.ResizeObserver = originalResizeObserver;
-  else Reflect.deleteProperty(globalThis, 'ResizeObserver');
   document.body.innerHTML = '';
 });
 
 describe('PluginAppHost', () => {
-  it('opens the plugin process with inset geometry, theme, context and occlusion masks', async () => {
+  it('loads a sandboxed iframe, handshakes, forwards calls and syncs context/theme', async () => {
     const server = reactive(makeServer());
-    const host = document.createElement('section');
-    host.dataset.lgWin = 'about';
-    host.dataset.lgWinZ = '5';
-    const toast = document.createElement('div');
-    toast.dataset.lgOccluder = '';
-    toast.dataset.rectKey = 'toast';
-    RECTS.set('toast', makeRect(200, 200, 100, 100));
-    const higher = document.createElement('section');
-    higher.dataset.lgWin = 'other';
-    higher.dataset.lgWinZ = '9';
-    higher.dataset.rectKey = 'higher';
-    RECTS.set('higher', makeRect(300, 300, 80, 80));
-    const lower = document.createElement('section');
-    lower.dataset.lgWin = 'lower';
-    lower.dataset.lgWinZ = '2';
-    lower.dataset.rectKey = 'lower';
-    RECTS.set('lower', makeRect(400, 400, 50, 50));
-    host.appendChild(toast);
-    host.appendChild(higher);
-    host.appendChild(lower);
-    document.body.appendChild(host);
-
-    const win = makeWin();
-    const windows = ref([win]);
+    const focus = vi.fn();
     const wrapper = mount(PluginAppHost, {
-      attachTo: host,
-      props: { pluginId: 'about', server, win },
-      global: {
-        provide: {
-          'lg:desktop-windows': windows,
-          'lg:desktop-overlay-key': ref(''),
-          'lg:focus-window': vi.fn(),
-        },
-      },
+      props: { pluginId: 'about', server },
+      global: { provide: { 'lg:focus-window': focus } },
     });
     await flushPromises();
 
-    expect(api.windowOpen).toHaveBeenCalledTimes(1);
-    const input = api.windowOpen.mock.calls[0][0] as unknown as Record<string, unknown>;
-    expect(input.instanceId).toBe('plugin-about-srv-1');
-    expect(input.pluginId).toBe('about');
-    expect(input.serverId).toBe('srv-1');
-    // 非最大化时左右和底部各让出 6px 给缩放把手。
-    expect(input.x).toBe(106);
-    expect(input.y).toBe(80);
-    expect(input.w).toBe(748);
-    expect(input.h).toBe(514);
-    expect(input.visible).toBe(true);
-    const masks = input.masks as number[][];
-    expect(masks).toContainEqual([200, 200, 100, 100]);
-    expect(masks).toContainEqual([300, 300, 80, 80]);
-    expect(masks).not.toContainEqual([400, 400, 50, 50]);
-    expect((input.theme as { mode: string }).mode).toBe('dark');
-    expect(input.context).toMatchObject({ id: 'srv-1', name: '生产机' });
+    expect(api.windowOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ instanceId: 'plugin-about-srv-1', pluginId: 'about', serverId: 'srv-1' }),
+    );
+    const iframe = wrapper.get('iframe');
+    expect(iframe.attributes('sandbox')).toBe('allow-scripts');
+    expect(iframe.attributes('src')).toBe('http://127.0.0.1:4321/plugin/token/index.html');
+    const contentWindow = iframe.element as HTMLIFrameElement;
+    const fake = fakeFrameWindow(contentWindow);
+    const post = fake.postMessage;
 
-    expect(api.windowSync).toHaveBeenCalled();
-    const sync = api.windowSync.mock.calls[0][0] as unknown as Record<string, unknown>;
-    expect(sync).toMatchObject({ instanceId: 'plugin-about-srv-1', x: 106, y: 80, w: 748, h: 514 });
+    dispatchFromFrame(contentWindow, { lg: 'ready' });
+    await flushPromises();
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({ lg: 'init', context: expect.objectContaining({ id: 'srv-1' }) }),
+      '*',
+    );
+    expect(wrapper.text()).not.toContain('正在打开插件');
+
+    dispatchFromFrame(contentWindow, { lg: 'request', id: 7, method: 'session.refresh', params: {} });
+    await flushPromises();
+    expect(api.call).toHaveBeenCalledWith('plugin-about-srv-1', 'session.refresh', {});
+    expect(post).toHaveBeenCalledWith({ lg: 'response', id: 7, ok: true, result: 'ok' }, '*');
+
+    dispatchFromFrame(contentWindow, { lg: 'focus' });
+    expect(focus).toHaveBeenCalledWith('about');
 
     server.name = '生产机-新';
     await nextTick();
@@ -183,28 +108,58 @@ describe('PluginAppHost', () => {
       'plugin-about-srv-1',
       expect.objectContaining({ name: '生产机-新' }),
     );
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({ lg: 'context', context: expect.objectContaining({ name: '生产机-新' }) }),
+      '*',
+    );
+
+    state.themes.desktop = 'dark';
+    state.themes.desktop = 'win11-dark';
+    await nextTick();
+    await flushPromises();
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ lg: 'theme' }), '*');
 
     wrapper.unmount();
     await flushPromises();
     expect(api.windowClose).toHaveBeenCalledWith('plugin-about-srv-1');
   });
 
-  it('hides the native surface when the desktop window is minimized', async () => {
+  it('reports an error when opening fails and allows retry', async () => {
+    api.windowOpen.mockRejectedValueOnce(new Error('插件未安装'));
     const server = reactive(makeServer());
-    const win = reactive(makeWin({ minimized: true }));
-    const wrapper = mount(PluginAppHost, {
-      props: { pluginId: 'about', server, win },
-      global: {
-        provide: {
-          'lg:desktop-windows': ref([win]),
-          'lg:desktop-overlay-key': ref(''),
-          'lg:focus-window': vi.fn(),
-        },
-      },
-    });
+    const wrapper = mount(PluginAppHost, { props: { pluginId: 'about', server } });
     await flushPromises();
-    const input = api.windowOpen.mock.calls[0][0] as unknown as Record<string, unknown>;
-    expect(input.visible).toBe(false);
+    expect(wrapper.text()).toContain('插件未能启动');
+    expect(wrapper.text()).toContain('插件未安装');
+
+    await wrapper.get('button').trigger('click');
+    await flushPromises();
+    expect(api.windowOpen).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('iframe').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('handles backend closed and call error responses', async () => {
+    const server = reactive(makeServer());
+    const wrapper = mount(PluginAppHost, { props: { pluginId: 'about', server } });
+    await flushPromises();
+    const iframe = wrapper.element.querySelector('iframe') as HTMLIFrameElement;
+    const fake = fakeFrameWindow(iframe);
+    const post = fake.postMessage;
+    dispatchFromFrame(iframe, { lg: 'ready' });
+    await flushPromises();
+
+    api.call.mockRejectedValueOnce(new Error('能力未授权'));
+    dispatchFromFrame(iframe, { lg: 'request', id: 9, method: 'ui.clipboard', params: {} });
+    await flushPromises();
+    expect(post).toHaveBeenCalledWith(
+      { lg: 'response', id: 9, ok: false, error: '能力未授权' },
+      '*',
+    );
+
+    listeners.get('plugin://closed')?.({ instanceId: 'plugin-about-srv-1', reason: 'closed' });
+    await nextTick();
+    expect(wrapper.text()).toContain('插件已被禁用、卸载或重装');
     wrapper.unmount();
   });
 });

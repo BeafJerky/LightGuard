@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { LgIcon, LgStatusPill } from '@lightguard/lightui';
 import {
   copyPluginText,
+  formatRate,
   pluginToast,
   statusLabel,
   statusTone,
@@ -157,7 +158,7 @@ async function copy(text: string, label: string) {
           </div>
           <div class="lgapp-info__row">
             <span>下行 / 上行</span>
-            <strong>{{ server.metrics.down.toFixed(1) }} MB/s · {{ server.metrics.up.toFixed(1) }} MB/s</strong>
+            <strong>{{ formatRate(server.metrics.down) }} · {{ formatRate(server.metrics.up) }}</strong>
           </div>
           <div class="lgapp-info__row">
             <span>SSH 延迟</span>

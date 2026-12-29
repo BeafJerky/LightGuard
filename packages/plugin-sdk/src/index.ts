@@ -230,6 +230,15 @@ export const pluginStorage = {
   },
 };
 
+export function formatRate(mbps: number): string {
+  if (!Number.isFinite(mbps) || mbps <= 0) return '0 KB/s';
+  if (mbps < 1) {
+    const kbps = mbps * 1024;
+    return kbps < 10 ? `${kbps.toFixed(1)} KB/s` : `${Math.round(kbps)} KB/s`;
+  }
+  return `${mbps.toFixed(1)} MB/s`;
+}
+
 export function statusTone(status: ServerStatus): 'online' | 'warning' | 'danger' | 'muted' | 'info' {
   if (status === 'warning') return 'warning';
   if (status === 'error') return 'danger';

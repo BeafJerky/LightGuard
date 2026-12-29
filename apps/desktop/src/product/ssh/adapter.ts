@@ -42,8 +42,8 @@ function metricsOf(snapshot: ServerSnapshot): ServerMetrics {
     cpu: Math.round(snapshot.cpuPercent),
     mem: Math.round(snapshot.memPercent),
     disk: Math.round(snapshot.diskPercent),
-    down: round(snapshot.downMbps, 1),
-    up: round(snapshot.upMbps, 1),
+    down: round(snapshot.downMbps, 3),
+    up: round(snapshot.upMbps, 3),
   };
 }
 
@@ -82,8 +82,8 @@ function sampleOf(snapshot: ServerSnapshot): ServerSample {
     ts: Date.parse(snapshot.sampledAt) || Date.now(),
     cpu: Math.round(snapshot.cpuPercent),
     mem: Math.round(snapshot.memPercent),
-    down: round(snapshot.downMbps, 1),
-    up: round(snapshot.upMbps, 1),
+    down: round(snapshot.downMbps, 3),
+    up: round(snapshot.upMbps, 3),
     processes: snapshot.processCount,
   };
 }
@@ -181,8 +181,8 @@ export function newServer(meta: ConnectMeta, result: ConnectResult): Server {
       ip: iface.ip,
       mac: iface.mac,
       speed: iface.speed,
-      down: round(iface.downMbps, 1),
-      up: round(iface.upMbps, 1),
+      down: round(iface.downMbps, 3),
+      up: round(iface.upMbps, 3),
       rxTotal: round(iface.rxTotalGb, 2),
       txTotal: round(iface.txTotalGb, 2),
     })),
@@ -258,8 +258,8 @@ export function applySnapshot(server: Server, snapshot: ServerSnapshot): Server 
       ip: iface.ip,
       mac: iface.mac,
       speed: iface.speed,
-      down: round(iface.downMbps, 1),
-      up: round(iface.upMbps, 1),
+      down: round(iface.downMbps, 3),
+      up: round(iface.upMbps, 3),
       rxTotal: round(iface.rxTotalGb, 2),
       txTotal: round(iface.txTotalGb, 2),
     })),

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { LgButton, LgDropdown, LgIcon, LgSparkline, LgStatusPill } from '@lightguard/lightui';
 import type { Server } from './types';
+import { formatRate } from './data';
 import { toast } from './ui';
 
 const props = defineProps<{ server: Server }>();
@@ -157,8 +158,8 @@ async function copyAddress() {
         </div>
         <div class="metric__bar"><i :style="{ width: `${server.metrics.disk}%` }" /></div>
         <div class="metric__net">
-          <span><LgIcon name="arrow-down" :size="11" />{{ server.metrics.down }} MB/s</span>
-          <span><LgIcon name="arrow-up" :size="11" />{{ server.metrics.up }} MB/s</span>
+          <span><LgIcon name="arrow-down" :size="11" />{{ formatRate(server.metrics.down) }}</span>
+          <span><LgIcon name="arrow-up" :size="11" />{{ formatRate(server.metrics.up) }}</span>
         </div>
       </div>
     </div>

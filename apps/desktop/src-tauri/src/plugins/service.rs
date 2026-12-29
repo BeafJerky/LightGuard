@@ -120,24 +120,75 @@ impl PluginService {
     }
 
     pub fn ensure_defaults(&self) -> Result<(), String> {
-        if self.registry_file.exists() {
+        let packages = self.builtin_packages();
+        if packages.is_empty() {
             return Ok(());
         }
-        let ids: Vec<String> = self.builtin_packages().into_keys().collect();
-        if ids.is_empty() {
-            return Ok(());
+        if !self.registry_file.exists() {
+            let mut errors = Vec::new();
+            for id in packages.keys() {
+                if let Err(error) = self.install_builtin(id) {
+                    errors.push(format!("{id}: {error}"));
+                }
+            }
+            return if errors.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("内置插件初始化失败：{}", errors.join("；")))
+            };
         }
+        // 升级后同步已安装的内置插件到随包版本；用户卸载过或本地覆盖的插件不自动装回。
+        let installed: Vec<String> = self
+            .registry
+            .lock()
+            .map_err(|_| "插件注册表被占用".to_string())?
+            .plugins
+            .iter()
+            .filter(|(_, entry)| entry.source == "builtin")
+            .map(|(id, _)| id.clone())
+            .collect();
         let mut errors = Vec::new();
-        for id in ids {
-            if let Err(error) = self.install_builtin(&id) {
+        for id in installed {
+            let Some((bundled, path)) = packages.get(&id) else {
+                continue;
+            };
+            let up_to_date = self
+                .read_installed_manifest(&id)
+                .is_some_and(|manifest| manifest.version == bundled.version);
+            if up_to_date {
+                continue;
+            }
+            if let Err(error) = self.install_package(path) {
                 errors.push(format!("{id}: {error}"));
             }
         }
         if errors.is_empty() {
             Ok(())
         } else {
-            Err(format!("内置插件初始化失败：{}", errors.join("；")))
+            Err(format!("内置插件更新失败：{}", errors.join("；")))
         }
+    }
+
+    fn install_package(&self, path: &Path) -> Result<PluginManifest, String> {
+        let manifest = read_manifest_from_zip(path)?;
+        fs::create_dir_all(&self.installed_dir)
+            .map_err(|error| format!("创建插件安装目录失败：{error}"))?;
+        let staging = self
+            .installed_dir
+            .join(format!(".{}.staging", manifest.id));
+        extract_package(path, &staging)?;
+        let target = self.installed_dir.join(&manifest.id);
+        if target.exists() {
+            if let Err(error) = fs::remove_dir_all(&target) {
+                let _ = fs::remove_dir_all(&staging);
+                return Err(format!("替换旧插件文件失败：{error}"));
+            }
+        }
+        if let Err(error) = fs::rename(&staging, &target) {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(format!("落位插件文件失败：{error}"));
+        }
+        Ok(manifest)
     }
 
     pub fn list(&self) -> Result<Vec<PluginInfo>, String> {
@@ -191,11 +242,8 @@ impl PluginService {
     }
 
     fn install_from_path(&self, path: &Path, source: &str) -> Result<PluginInfo, String> {
-        let manifest = read_manifest_from_zip(path)?;
-        fs::create_dir_all(&self.installed_dir)
-            .map_err(|error| format!("创建插件安装目录失败：{error}"))?;
+        let manifest = self.install_package(path)?;
         let target = self.installed_dir.join(&manifest.id);
-        extract_package(path, &target)?;
         let mut registry = self.registry.lock().map_err(|_| "插件注册表被占用".to_string())?;
         registry.plugins.insert(
             manifest.id.clone(),
@@ -370,6 +418,38 @@ mod tests {
         reloaded.ensure_defaults().unwrap();
         let after = reloaded.list().unwrap();
         assert!(!after[0].installed, "用户卸载后不应在重启时自动恢复");
+    }
+
+    #[test]
+    fn syncs_installed_builtin_plugins_on_upgrade_without_restoring_uninstalled() {
+        let local = tempdir().unwrap();
+        let builtin = tempdir().unwrap();
+        fs::create_dir_all(builtin.path()).unwrap();
+        let mut v1 = manifest("about");
+        v1.version = "1.0.0".into();
+        write_test_package(&builtin.path().join("about.lgp"), &v1, &[]);
+        let service = PluginService::new(local.path(), vec![builtin.path().to_path_buf()]);
+        service.ensure_defaults().unwrap();
+        service.set_enabled("about", false).unwrap();
+
+        let mut v2 = manifest("about");
+        v2.version = "1.1.0".into();
+        write_test_package(&builtin.path().join("about.lgp"), &v2, &[]);
+        let upgraded = PluginService::new(local.path(), vec![builtin.path().to_path_buf()]);
+        upgraded.ensure_defaults().unwrap();
+        let list = upgraded.list().unwrap();
+        assert_eq!(list[0].manifest.version, "1.1.0");
+        assert!(list[0].installed);
+        assert!(!list[0].enabled, "升级内置插件应保留禁用状态");
+
+        upgraded.uninstall("about").unwrap();
+        let mut v3 = manifest("about");
+        v3.version = "1.2.0".into();
+        write_test_package(&builtin.path().join("about.lgp"), &v3, &[]);
+        let after_uninstall = PluginService::new(local.path(), vec![builtin.path().to_path_buf()]);
+        after_uninstall.ensure_defaults().unwrap();
+        let list = after_uninstall.list().unwrap();
+        assert!(!list[0].installed, "用户卸载过的内置插件不应自动恢复");
     }
 
     #[test]

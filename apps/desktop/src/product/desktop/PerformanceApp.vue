@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { LgIcon, LgSparkline, LgStatusPill } from '@lightguard/lightui';
-import { clamp, round } from '../data';
+import { clamp, formatRate, round } from '../data';
 import { state } from '../store';
 import { statusLabel, statusTone } from './apps';
 import type { Server } from '../types';
@@ -28,7 +28,7 @@ const series = computed<number[]>(() => {
   return downSeries.value;
 });
 
-const unit = computed(() => (metric.value === 'net' ? 'MB/s' : '%'));
+const unit = computed(() => (metric.value === 'net' ? '' : '%'));
 
 const maxValue = computed(() => {
   if (metric.value === 'net') return undefined;
@@ -52,11 +52,12 @@ const summary = computed(() => {
     if (value > peak) peak = value;
     if (value < low) low = value;
   }
+  const digits = metric.value === 'net' ? 3 : 1;
   return {
     current: values[values.length - 1],
-    avg: round(sum / values.length, 1),
-    peak: round(peak, 1),
-    low: round(low, 1),
+    avg: round(sum / values.length, digits),
+    peak: round(peak, digits),
+    low: round(low, digits),
   };
 });
 
@@ -85,7 +86,7 @@ function barTone(value: number) {
 }
 
 function formatValue(value: number) {
-  return metric.value === 'net' ? value.toFixed(1) : Math.round(value).toString();
+  return metric.value === 'net' ? formatRate(value) : Math.round(value).toString();
 }
 </script>
 
@@ -117,7 +118,7 @@ function formatValue(value: number) {
     <div class="lgapp-chart">
       <div class="lgapp-chart__head">
         <strong>{{ metrics.find((item) => item.key === metric)?.label }} 使用率</strong>
-        <span>{{ summary.current.toFixed(metric === 'net' ? 1 : 0) }} {{ unit }}</span>
+        <span>{{ metric === 'net' ? formatRate(summary.current) : `${Math.round(summary.current)}%` }}</span>
       </div>
       <p v-if="series.length < 2" class="lgapp-chart__hint">正在积累采样，趋势将在下个采样点后显示。</p>
       <LgSparkline
@@ -133,18 +134,18 @@ function formatValue(value: number) {
     <div class="lgapp-kpis">
       <div class="lgapp-kpi">
         <span>当前</span>
-        <strong>{{ formatValue(summary.current) }} <small>{{ unit }}</small></strong>
+        <strong>{{ formatValue(summary.current) }} <small v-if="unit">{{ unit }}</small></strong>
         <small>{{ server.lastSync }}更新</small>
       </div>
       <div class="lgapp-kpi">
         <span>平均</span>
-        <strong>{{ formatValue(summary.avg) }} <small>{{ unit }}</small></strong>
+        <strong>{{ formatValue(summary.avg) }} <small v-if="unit">{{ unit }}</small></strong>
         <small>最近 120 个采样点</small>
       </div>
       <div class="lgapp-kpi">
         <span>峰值 / 低谷</span>
         <strong>{{ formatValue(summary.peak) }} / {{ formatValue(summary.low) }}</strong>
-        <small>{{ unit }}</small>
+        <small v-if="unit">{{ unit }}</small>
       </div>
     </div>
 
@@ -216,7 +217,7 @@ function formatValue(value: number) {
           <div class="lgapp-metric">
             <div class="lgapp-metric__top">
               <span>下行</span>
-              <strong>{{ server.metrics.down.toFixed(1) }} MB/s</strong>
+              <strong>{{ formatRate(server.metrics.down) }}</strong>
             </div>
             <div class="lgapp-bar">
               <i :style="{ width: `${clamp(server.metrics.down, 2, 100)}%` }" />
@@ -225,7 +226,7 @@ function formatValue(value: number) {
           <div class="lgapp-metric">
             <div class="lgapp-metric__top">
               <span>上行</span>
-              <strong>{{ server.metrics.up.toFixed(1) }} MB/s</strong>
+              <strong>{{ formatRate(server.metrics.up) }}</strong>
             </div>
             <div class="lgapp-bar">
               <i class="is-warning" :style="{ width: `${clamp(server.metrics.up * 2, 2, 100)}%` }" />
@@ -246,7 +247,7 @@ function formatValue(value: number) {
       <div class="lgapp-chart">
         <div class="lgapp-chart__head">
           <strong>上行流量</strong>
-          <span>{{ server.metrics.up.toFixed(1) }} MB/s</span>
+          <span>{{ formatRate(server.metrics.up) }}</span>
         </div>
         <p v-if="upSeries.length < 2" class="lgapp-chart__hint">正在积累采样，趋势将在下个采样点后显示。</p>
         <LgSparkline

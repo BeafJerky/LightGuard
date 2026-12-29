@@ -104,7 +104,7 @@ describe('newServer', () => {
     expect(server.hostname).toBe('web-prod-01');
     expect(server.os).toContain('Debian');
     expect(server.status).toBe('online');
-    expect(server.metrics).toEqual({ cpu: 37, mem: 60, disk: 71, down: 1.2, up: 0.5 });
+    expect(server.metrics).toEqual({ cpu: 37, mem: 60, disk: 71, down: 1.234, up: 0.456 });
     expect(server.disks[0]).toMatchObject({ mount: '/', fs: '/dev/sda1', type: 'ext4', inodePercent: 8 });
     expect(server.interfaces[0].rxTotal).toBe(24.5);
     expect(server.processCount).toBe(128);

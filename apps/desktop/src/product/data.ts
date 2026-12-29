@@ -6,7 +6,7 @@ import type {
   ServerStatus,
 } from './types';
 
-export const APP_VERSION = '0.24.3';
+export const APP_VERSION = '0.24.4';
 export const APP_BUILD = '2026-12-29';
 export const HISTORY_POINTS = 120;
 export const MAX_LOGS = 80;
@@ -33,6 +33,15 @@ export const isDesktopBarMode = (value: unknown): value is DesktopBarMode =>
 
 export const isDesktopDockMode = (value: unknown): value is DesktopDockMode =>
   value === 'floating' || value === 'full';
+
+export function formatRate(mbps: number): string {
+  if (!Number.isFinite(mbps) || mbps <= 0) return '0 KB/s';
+  if (mbps < 1) {
+    const kbps = mbps * 1024;
+    return kbps < 10 ? `${kbps.toFixed(1)} KB/s` : `${Math.round(kbps)} KB/s`;
+  }
+  return `${mbps.toFixed(1)} MB/s`;
+}
 
 export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 export const round = (value: number, digits = 0) => {

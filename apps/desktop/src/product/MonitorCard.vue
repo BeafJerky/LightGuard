@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { LgButton, LgIcon, LgSparkline, LgStatusPill } from '@lightguard/lightui';
 import type { Server } from './types';
+import { formatRate } from './data';
 
 const props = defineProps<{ server: Server; retrying?: boolean }>();
 
@@ -116,11 +117,11 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
       <div class="monitor-metric">
         <div class="monitor-metric__head">
           <span>网络</span>
-          <strong>{{ server.metrics.down }} / {{ server.metrics.up }} MB/s</strong>
+          <strong>{{ formatRate(server.metrics.down) }} / {{ formatRate(server.metrics.up) }}</strong>
         </div>
         <div class="monitor-metric__net">
-          <span><LgIcon name="arrow-down" :size="11" />{{ server.metrics.down }} MB/s</span>
-          <span><LgIcon name="arrow-up" :size="11" />{{ server.metrics.up }} MB/s</span>
+          <span><LgIcon name="arrow-down" :size="11" />{{ formatRate(server.metrics.down) }}</span>
+          <span><LgIcon name="arrow-up" :size="11" />{{ formatRate(server.metrics.up) }}</span>
         </div>
         <LgSparkline
           :values="netSeries"

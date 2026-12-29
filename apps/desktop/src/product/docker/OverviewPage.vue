@@ -8,6 +8,7 @@ import { useDockerSystem } from './useDockerAction';
 import { PERMISSION_HINT } from './status';
 import DockerActionDialog from './DockerActionDialog.vue';
 import SystemAuthDialog from './SystemAuthDialog.vue';
+import { formatRate } from '../data';
 
 const props = defineProps<{ server: Server }>();
 
@@ -195,8 +196,8 @@ onBeforeUnmount(() => {
           <dl class="lgdocker-kv">
             <div><dt>CPU</dt><dd>{{ Math.round(server.metrics.cpu) }}%</dd></div>
             <div><dt>内存</dt><dd>{{ Math.round(server.metrics.mem) }}%</dd></div>
-            <div><dt>下行</dt><dd>{{ server.metrics.down.toFixed(1) }} MB/s</dd></div>
-            <div><dt>上行</dt><dd>{{ server.metrics.up.toFixed(1) }} MB/s</dd></div>
+            <div><dt>下行</dt><dd>{{ formatRate(server.metrics.down) }}</dd></div>
+            <div><dt>上行</dt><dd>{{ formatRate(server.metrics.up) }}</dd></div>
           </dl>
         </section>
 

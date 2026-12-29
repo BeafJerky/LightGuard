@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { LgIcon, LgSparkline, LgStatusPill } from '@lightguard/lightui';
 import {
+  formatRate,
   statusLabel,
   statusTone,
   type PluginServerContext,
@@ -15,10 +16,10 @@ const primary = computed(() => props.server.interfaces[0] ?? null);
 
 const totalTraffic = computed(() => {
   const samples = props.server.samples;
-  if (!samples.length) return { down: '0.00', up: '0.00' };
+  if (!samples.length) return { down: '0 KB/s', up: '0 KB/s' };
   const down = samples.reduce((sum, sample) => sum + sample.down, 0) / samples.length;
   const up = samples.reduce((sum, sample) => sum + sample.up, 0) / samples.length;
-  return { down: down.toFixed(2), up: up.toFixed(2) };
+  return { down: formatRate(down), up: formatRate(up) };
 });
 </script>
 
@@ -34,13 +35,13 @@ const totalTraffic = computed(() => {
     <div class="lgapp-kpis">
       <div class="lgapp-kpi">
         <span>下行</span>
-        <strong>{{ server.metrics.down.toFixed(1) }} <small>MB/s</small></strong>
-        <small>历史均值 {{ totalTraffic.down }} MB/s</small>
+        <strong>{{ formatRate(server.metrics.down) }}</strong>
+        <small>历史均值 {{ totalTraffic.down }}</small>
       </div>
       <div class="lgapp-kpi">
         <span>上行</span>
-        <strong>{{ server.metrics.up.toFixed(1) }} <small>MB/s</small></strong>
-        <small>历史均值 {{ totalTraffic.up }} MB/s</small>
+        <strong>{{ formatRate(server.metrics.up) }}</strong>
+        <small>历史均值 {{ totalTraffic.up }}</small>
       </div>
       <div class="lgapp-kpi">
         <span>SSH 延迟</span>
@@ -52,7 +53,7 @@ const totalTraffic = computed(() => {
     <div class="lgapp-chart">
       <div class="lgapp-chart__head">
         <strong>下行流量</strong>
-        <span>{{ server.metrics.down.toFixed(1) }} MB/s</span>
+        <span>{{ formatRate(server.metrics.down) }}</span>
       </div>
       <p v-if="series.length < 2" class="lgapp-chart__hint">正在积累采样，趋势将在下个采样点后显示。</p>
       <LgSparkline v-else :values="series" :height="92" color="var(--lg-info)" label="网络下行趋势" />
@@ -82,8 +83,8 @@ const totalTraffic = computed(() => {
             <div class="lgapp-info__row"><span>MAC</span><strong class="lgapp-mono">{{ iface.mac }}</strong></div>
           </div>
           <div class="lgapp-drive__foot">
-            <span>下行 <strong>{{ iface.down.toFixed(1) }} MB/s</strong></span>
-            <span>上行 <strong>{{ iface.up.toFixed(1) }} MB/s</strong></span>
+            <span>下行 <strong>{{ formatRate(iface.down) }}</strong></span>
+            <span>上行 <strong>{{ formatRate(iface.up) }}</strong></span>
           </div>
         </article>
       </div>

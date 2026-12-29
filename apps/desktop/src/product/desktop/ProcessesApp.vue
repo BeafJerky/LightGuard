@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { LgButton, LgIcon, LgInput, LgVirtualTable } from '@lightguard/lightui';
 import { refreshServer } from '../store';
+import { formatRate } from '../data';
 import { toast } from '../ui';
 import { statusLabel } from './apps';
 import type { Server } from '../types';
@@ -40,8 +41,8 @@ const logColumns = [
   { key: 'time', title: '时间', width: 0.9 },
   { key: 'cpu', title: 'CPU', width: 0.7, align: 'right' as const },
   { key: 'mem', title: '内存', width: 0.7, align: 'right' as const },
-  { key: 'down', title: '下行 MB/s', width: 0.9, align: 'right' as const },
-  { key: 'up', title: '上行 MB/s', width: 0.9, align: 'right' as const },
+  { key: 'down', title: '下行', width: 0.9, align: 'right' as const },
+  { key: 'up', title: '上行', width: 0.9, align: 'right' as const },
   { key: 'processes', title: '进程数', width: 0.7, align: 'right' as const },
 ];
 
@@ -59,8 +60,8 @@ const logRows = computed<Array<Record<string, string | number>>>(() =>
       time: clock(sample.ts),
       cpu: `${sample.cpu.toFixed(1)}%`,
       mem: `${sample.mem.toFixed(1)}%`,
-      down: sample.down.toFixed(2),
-      up: sample.up.toFixed(2),
+      down: formatRate(sample.down),
+      up: formatRate(sample.up),
       processes: sample.processes,
     })),
 );

@@ -167,13 +167,18 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .release-notes {
+  --notes-bg: var(--lg-bg-soft, var(--lg-surface-2));
   position: relative;
   min-width: 0;
+  overflow: hidden;
+  border: var(--lg-border-width) solid var(--lg-border);
+  border-radius: var(--lg-radius-md);
+  background: var(--notes-bg);
 }
 
 .update-panel__notes {
-  max-height: 240px;
-  padding-right: 6px;
+  max-height: 220px;
+  padding: 10px 12px;
   overflow-y: auto;
   color: var(--lg-text-secondary);
   font-size: var(--lg-fs-sm);
@@ -183,8 +188,8 @@ onBeforeUnmount(() => {
 
 .update-panel__notes:focus-visible {
   outline: 2px solid var(--lg-focus);
-  outline-offset: 2px;
-  border-radius: 6px;
+  outline-offset: -2px;
+  border-radius: inherit;
 }
 
 .release-notes__paragraph {
@@ -256,25 +261,17 @@ onBeforeUnmount(() => {
   position: absolute;
   right: 0;
   left: 0;
-  height: 28px;
+  height: 34px;
   pointer-events: none;
 }
 
 .release-notes__fade.is-top {
   top: 0;
-  background: linear-gradient(
-    to bottom,
-    var(--lg-surface-soft, var(--lg-surface)),
-    transparent
-  );
+  background: linear-gradient(to bottom, var(--notes-bg) 18%, transparent);
 }
 
 .release-notes__fade.is-bottom {
   bottom: 0;
-  background: linear-gradient(
-    to top,
-    var(--lg-surface-soft, var(--lg-surface)),
-    transparent
-  );
+  background: linear-gradient(to top, var(--notes-bg) 18%, transparent);
 }
 </style>

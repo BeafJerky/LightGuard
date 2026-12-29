@@ -194,8 +194,12 @@ function cancelUpload() {
   max-height: 180px;
   overflow-y: auto;
   margin: 0 0 8px;
-  padding: 0;
+  padding: 8px var(--lg-space-10);
+  border: var(--lg-border-width) solid var(--lg-border);
+  border-radius: var(--lg-radius-sm);
+  background: var(--lg-bg-soft, var(--lg-surface-2));
   list-style: none;
+  overscroll-behavior: contain;
 }
 .upload-dir-dialog__files li {
   display: flex;

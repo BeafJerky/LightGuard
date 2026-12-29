@@ -177,6 +177,12 @@ const updateTitle = computed(() => {
   }
   return backendAvailable ? '检查更新' : '检查更新（仅桌面版可用）';
 });
+// 静态下载箭头不参与加载旋转：进行中统一使用 refresh 旋转，可下载时再用 download + 圆点。
+const updateIcon = computed(() => {
+  if (['checking', 'downloading', 'installing'].includes(updatePhase.value)) return 'refresh';
+  if (updatePhase.value === 'available' || updatePhase.value === 'ready') return 'download';
+  return 'update';
+});
 
 async function retryOfflineFleet() {
   if (retryingOffline.value) return;
@@ -483,7 +489,7 @@ function onThemeSelect(key: string) {
               :aria-busy="updateBusy || undefined"
               @click="checkForUpdates"
             >
-              <LgIcon name="download" :size="15" />
+              <LgIcon :name="updateIcon" :size="15" />
               <span v-if="updateReady" class="console-action__dot" aria-hidden="true" />
             </button>
             <button

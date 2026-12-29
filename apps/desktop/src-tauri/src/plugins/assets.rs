@@ -11,10 +11,23 @@ pub struct AssetServer {
     targets: Arc<Mutex<HashMap<String, PathBuf>>>,
 }
 
+pub const ASSET_PORTS: [u16; 3] = [27420, 27421, 27422];
+
 impl AssetServer {
     pub fn start() -> Result<Self, String> {
-        let listener = TcpListener::bind(("127.0.0.1", 0))
-            .map_err(|error| format!("启动插件资源服务失败：{error}"))?;
+        let mut listener = None;
+        let mut last_error = String::new();
+        for port in ASSET_PORTS {
+            match TcpListener::bind(("127.0.0.1", port)) {
+                Ok(found) => {
+                    listener = Some(found);
+                    break;
+                }
+                Err(error) => last_error = format!("127.0.0.1:{port} {error}"),
+            }
+        }
+        let listener = listener
+            .ok_or_else(|| format!("启动插件资源服务失败：{last_error}"))?;
         let port = listener
             .local_addr()
             .map_err(|error| format!("读取插件资源服务端口失败：{error}"))?

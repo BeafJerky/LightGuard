@@ -99,6 +99,26 @@ describe('console topbar quick actions', () => {
     expect(actions[0].text()).toBe('2');
     expect(actions[1].text()).toBe('');
     expect(actions[2].text()).toBe('');
+    expect(actions[1].find('use').attributes('href')).toBe('#lg-i-update');
+  });
+
+  it('uses a spinning refresh glyph while checking and download + dot when available', async () => {
+    updateController.state.phase = 'checking';
+    const wrapper = mount(ConsoleShell, { slots: { default: 'content' } });
+    const update = wrapper.findAll('.console-action')[1];
+    expect(update.find('use').attributes('href')).toBe('#lg-i-refresh');
+    expect(update.classes()).toContain('is-busy');
+    expect(update.attributes('aria-busy')).toBe('true');
+
+    updateController.state.phase = 'available';
+    updateController.state.info = {
+      version: '0.25.0',
+      currentVersion: '0.24.2',
+    };
+    await flushPromises();
+    expect(update.find('use').attributes('href')).toBe('#lg-i-download');
+    expect(update.find('.console-action__dot').exists()).toBe(true);
+    expect(update.classes()).not.toContain('is-busy');
   });
 
   it('retries offline hosts and reports the outcome', async () => {

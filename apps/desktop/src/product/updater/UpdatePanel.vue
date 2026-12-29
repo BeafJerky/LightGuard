@@ -280,11 +280,16 @@ async function openExternal(url: string) {
 .update-panel__error {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--lg-border);
-  border-radius: 10px;
+  gap: var(--lg-space-10);
+  padding: var(--lg-space-12);
+  border: var(--lg-border-width) solid var(--lg-border);
+  border-radius: var(--lg-radius-md);
   background: var(--lg-surface-soft, var(--lg-surface));
+}
+
+.update-panel__body > .update-panel__actions {
+  padding-top: var(--lg-space-10);
+  border-top: var(--lg-border-width) solid var(--lg-border);
 }
 
 .update-panel__error {

@@ -46,6 +46,7 @@
     <symbol id="lg-i-file-binary" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z" /><path d="M14 3v5h5" /><rect x="8.7" y="11.8" width="2.5" height="2.5" rx=".6" /><rect x="12.8" y="14.2" width="2.5" height="2.5" rx=".6" /><path d="M11.2 13h1.6v1.2" /></symbol>
     <symbol id="lg-i-file-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z" /><path d="M14 3v5h5" /><path d="M9.2 11.6h3.8l1.4 1.4v4.4H9.2v-5.8Z" /><path d="M12.8 11.6v1.6h1.6M10.3 14.8h2.6M10.3 16.4h2.6" /></symbol>
     <symbol id="lg-i-download" viewBox="0 0 24 24"><path d="M12 4v10m-4-4 4 4 4-4" /><path d="M4 18h16" /></symbol>
+    <symbol id="lg-i-update" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 16V8m-3 3 3-3 3 3" /></symbol>
     <symbol id="lg-i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></symbol>
     <symbol id="lg-i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" /></symbol>
     <symbol id="lg-i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></symbol>

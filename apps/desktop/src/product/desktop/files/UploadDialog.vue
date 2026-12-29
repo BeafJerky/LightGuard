@@ -190,10 +190,18 @@ function cancelUpload() {
   gap: 4px;
   max-height: 180px;
   margin: 0;
-  padding: 0;
+  padding: 4px var(--lg-space-10);
   overflow: auto;
+  border: var(--lg-border-width) solid var(--lg-border);
+  border-radius: var(--lg-radius-sm);
+  background: var(--lg-bg-soft, var(--lg-surface-2));
   list-style: none;
   font-size: var(--lg-fs-sm);
+  overscroll-behavior: contain;
+}
+
+.upload-dialog__files li:last-child {
+  border-bottom: 0;
 }
 
 .upload-dialog__files li {

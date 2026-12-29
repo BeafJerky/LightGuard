@@ -153,7 +153,7 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
         {{ server.lastSync }}
       </span>
       <span class="monitor-card__spacer" />
-      <LgButton size="small" :disabled="alive" @click="emit('remove', server)">移出监控</LgButton>
+      <LgButton size="small" @click="emit('remove', server)">移出监控</LgButton>
       <LgButton
         size="small"
         type="primary"

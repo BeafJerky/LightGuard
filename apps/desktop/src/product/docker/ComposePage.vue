@@ -72,7 +72,6 @@ onMounted(load);
     <header class="lgdocker-pagehead">
       <div>
         <h2>Compose 项目</h2>
-        <p>{{ summary }}</p>
       </div>
       <button type="button" class="lgdocker-btn" :disabled="loading" @click="load()">
         <LgIcon name="refresh" :size="13" />

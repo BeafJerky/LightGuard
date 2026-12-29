@@ -118,7 +118,7 @@ onMounted(load);
       <span>{{ error }}</span>
       <button type="button" class="lgdocker-btn" @click="load()">重试</button>
     </div>
-    <div v-else-if="!rows.length" class="lgdocker-empty">没有数据卷。</div>
+    <div v-else-if="!rows.length" class="lgdocker-empty">暂无数据卷</div>
     <div v-else class="lgdocker-reslist">
       <article v-for="row in rows" :key="row.name" class="lgdocker-resrow">
         <div class="lgdocker-resrow__main">

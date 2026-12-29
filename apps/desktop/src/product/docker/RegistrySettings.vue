@@ -15,6 +15,7 @@ import {
   type ProxyForm,
 } from './settings';
 import { useDockerSystem } from './useDockerAction';
+import InfoHint from '../InfoHint.vue';
 import DockerActionDialog from './DockerActionDialog.vue';
 import SystemAuthDialog from './SystemAuthDialog.vue';
 
@@ -273,8 +274,10 @@ function finishSystem(): void {
       <section class="lgdocker-modal__panel is-wide">
         <header class="lgdocker-modal__head">
           <div>
-            <strong>{{ title }}</strong>
-            <span>{{ subtitle }}</span>
+            <strong>
+              {{ title }}
+              <InfoHint :text="subtitle" />
+            </strong>
           </div>
           <button
             type="button"

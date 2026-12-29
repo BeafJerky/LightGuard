@@ -9,6 +9,7 @@ import {
   LgStatusPill,
 } from '@lightguard/lightui';
 import CredentialsDialog from './CredentialsDialog.vue';
+import InfoHint from './InfoHint.vue';
 import MonitorCard from './MonitorCard.vue';
 import { openServerDesktop } from './router';
 import { backendAvailable, retryServer, state } from './store';
@@ -115,8 +116,10 @@ async function refreshAll() {
   <div class="monitor">
     <section class="monitor-toolbar" aria-label="监控操作">
       <div class="monitor-summary">
-        <strong>后台持续采集</strong>
-        <span>窗口最小化到托盘仍继续连接和采样</span>
+        <strong>
+          后台持续采集
+          <InfoHint text="窗口最小化到托盘仍继续连接和采样。" />
+        </strong>
         <span v-if="!backendAvailable" class="monitor-summary__note">
           真实 SSH 仅桌面版可用；当前不会自动连接。
         </span>
@@ -131,7 +134,12 @@ async function refreshAll() {
           <template #icon><LgIcon name="refresh" :size="14" /></template>
           刷新
         </LgButton>
-        <LgButton size="small" type="primary" @click="openPicker">
+        <LgButton
+          v-if="state.servers.length > 0 && monitoredServers.length > 0"
+          size="small"
+          type="primary"
+          @click="openPicker"
+        >
           <template #icon><LgIcon name="plus" :size="15" /></template>
           添加监控服务器
         </LgButton>
@@ -139,7 +147,7 @@ async function refreshAll() {
     </section>
 
     <div v-if="state.servers.length === 0" class="monitor-empty">
-      <LgEmpty description="还没有服务器。添加第一台服务器后即可加入监控。">
+      <LgEmpty description="还没有服务器">
         <LgButton type="primary" @click="openWizard">
           <template #icon><LgIcon name="plus" :size="15" /></template>
           添加服务器
@@ -149,9 +157,6 @@ async function refreshAll() {
 
     <div v-else-if="monitoredServers.length === 0" class="monitor-empty">
       <LgEmpty description="还没有服务器加入监控">
-        <p class="monitor-empty__hint">
-          选择已配置的服务器加入监控，软件运行期间会自动连接并持续采集数据。
-        </p>
         <LgButton type="primary" @click="openPicker">
           <template #icon><LgIcon name="plus" :size="15" /></template>
           添加监控服务器
@@ -183,9 +188,6 @@ async function refreshAll() {
       @update:show="(value: boolean) => { if (!value) pickerOpen = false; }"
     >
       <div class="monitor-picker__body">
-        <p class="monitor-picker__hint">
-          选中的服务器会在软件运行期间自动连接并持续采集数据；窗口最小化到托盘时仍继续。
-        </p>
         <div v-if="state.servers.length === 0" class="monitor-picker__empty">
           <p>还没有已配置的服务器。</p>
           <LgButton size="small" type="primary" @click="addServerFromPicker">添加服务器</LgButton>
@@ -283,13 +285,6 @@ async function refreshAll() {
   background: color-mix(in srgb, var(--lg-surface) 62%, transparent);
 }
 
-.monitor-empty__hint {
-  margin: 0 0 10px;
-  color: var(--lg-text-muted);
-  font-size: var(--lg-fs-sm);
-  line-height: 1.6;
-}
-
 .monitor-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
@@ -300,13 +295,6 @@ async function refreshAll() {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.monitor-picker__hint {
-  margin: 0;
-  color: var(--lg-text-muted);
-  font-size: var(--lg-fs-sm);
-  line-height: 1.6;
 }
 
 .monitor-picker__empty {

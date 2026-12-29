@@ -386,7 +386,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
     <header class="lgdocker-pagehead">
       <div>
         <h2>镜像仓库</h2>
-        <p>搜索 Docker Hub，拉取到当前服务器</p>
       </div>
       <div class="lgdocker-pagehead__actions">
         <button type="button" class="lgdocker-btn" @click="openLogin()">
@@ -489,7 +488,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
       <div v-if="tags.matched.length === 0" class="lgdocker-empty">
         <strong>{{ tagsData.tags.length === 0 ? '加速源没有返回版本' : '没有匹配的版本' }}</strong>
         <span v-if="tagsData.tags.length === 0">该镜像可能没有同步到加速源，换个名字或直接拉取试试。</span>
-        <span v-else>继续输入缩小范围，或清空过滤条件。</span>
       </div>
 
       <div v-else class="lgdocker-table lgdocker-tagtable" role="table" aria-label="镜像版本列表">
@@ -543,7 +541,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
 
     <div v-else-if="results.length === 0" class="lgdocker-empty">
       <strong>没有搜索结果</strong>
-      <span>试试其它关键词，或直接拉取 {{ term.trim() }}。</span>
       <button type="button" class="lgdocker-btn" @click="openPull(term.trim())">直接拉取</button>
     </div>
 
@@ -680,7 +677,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
           <header class="lgdocker-modal__head">
             <div>
               <strong>登录镜像仓库</strong>
-              <span>docker login --password-stdin</span>
             </div>
             <button type="button" class="lgdocker-btn is-small" aria-label="关闭登录对话框" @click="closeLogin">
               <LgIcon name="x" :size="13" />

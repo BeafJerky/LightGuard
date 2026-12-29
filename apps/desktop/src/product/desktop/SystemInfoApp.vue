@@ -163,7 +163,6 @@ async function copy(text: string, label: string) {
       <div class="lgapp-head">
         <div>
           <h2>硬件</h2>
-          <p>{{ server.cpuModel }} · {{ server.cpuCores }} vCPU</p>
         </div>
         <LgStatusPill :label="server.arch" tone="info" />
       </div>
@@ -233,7 +232,6 @@ async function copy(text: string, label: string) {
       <div class="lgapp-head">
         <div>
           <h2>系统</h2>
-          <p>{{ server.os }}</p>
         </div>
         <LgStatusPill :label="server.timezone" tone="info" />
       </div>
@@ -259,7 +257,6 @@ async function copy(text: string, label: string) {
       <div class="lgapp-head">
         <div>
           <h2>安全</h2>
-          <p>主机密钥与会话加密状态</p>
         </div>
         <LgStatusPill label="已校验" tone="online" />
       </div>

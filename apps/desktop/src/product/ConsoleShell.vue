@@ -1,21 +1,26 @@
 <script setup lang="ts">
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { usePreferredDark } from '@vueuse/core';
 import {
   LgAppBackground,
   LgButton,
   LgDropdown,
   LgIcon,
-  LgPopover,
+  resolveTheme,
   themeOptions,
 } from '@lightguard/lightui';
 import type { ThemeId } from '@lightguard/lightui';
 import { APP_VERSION } from './data';
 import BrandMark from './BrandMark.vue';
 import { navigate, route } from './router';
-import { backendAvailable, fleet, setTheme, state, tickAll, unreadEvents } from './store';
+import { backendAvailable, fleet, flushSettings, state, tickAll, unreadEvents } from './store';
+import { selectTheme } from './theme';
+import { offlineServers, retryOfflineServers } from './fleetActions';
 import { monitoredServers } from './monitor';
 import { alertsState, loadAlerts, subscribeAlerts } from './alerts/store';
 import { openWizard, toast } from './ui';
+import { updateController } from './updater';
+import { isTauriRuntime } from './ssh/tauri';
 import { isFullscreen, toggleFullscreen } from '../windowState';
 
 const navItems = [
@@ -53,6 +58,7 @@ const themeGlyphs: Record<string, string> = {
 const currentTheme = computed(
   () => themeOptions.find((option) => option.id === state.themes.console) ?? themeOptions[0],
 );
+const prefersDark = usePreferredDark();
 
 const themeTrigger = ref<HTMLElement | null>(null);
 const themeMenuWidth = ref(208);
@@ -81,7 +87,6 @@ onBeforeUnmount(() => {
   stopAlerts();
   themeObserver?.disconnect();
   themeObserver = null;
-  window.removeEventListener('keydown', onWorkspaceKeydown);
 });
 
 const themeMenuOptions = computed(() =>
@@ -91,6 +96,7 @@ const themeMenuOptions = computed(() =>
 function renderThemeLabel(option: { key: string | number; label: string }) {
   const active = option.key === state.themes.console;
   const rowWidth = Math.max(140, themeMenuWidth.value - 28);
+  const tokens = resolveTheme(String(option.key) as ThemeId, prefersDark.value);
   return h(
     'div',
     {
@@ -106,12 +112,16 @@ function renderThemeLabel(option: { key: string | number; label: string }) {
       },
     },
     [
-      h(LgIcon, {
-        name: themeGlyphs[String(option.key)] ?? 'moon',
-        size: 15,
+      h('span', {
         style: {
           flex: '0 0 auto',
-          color: active ? 'var(--lg-primary)' : 'var(--lg-text-muted)',
+          width: '22px',
+          height: '16px',
+          borderRadius: '4px',
+          border: `1px solid ${tokens.color.border}`,
+          backgroundColor: tokens.color.bg,
+          backgroundImage: tokens.surface.appBgImage,
+          backgroundSize: 'cover',
         },
       }),
       h(
@@ -140,34 +150,128 @@ function renderThemeLabel(option: { key: string | number; label: string }) {
   );
 }
 
-const workspaceOpen = ref(false);
-const workspaceTrigger = ref<HTMLButtonElement | null>(null);
-const workspaceMenu = ref<HTMLElement | null>(null);
+const framed = isTauriRuntime();
+const retryingOffline = ref(false);
+const offlineCount = computed(() => offlineServers.value.length);
+const retryOfflineTitle = computed(() => {
+  if (retryingOffline.value) return '正在重试离线主机…';
+  if (offlineCount.value === 0) return '没有离线主机';
+  return `重试离线主机（${offlineCount.value} 台）`;
+});
 
-const workspaceDetail = computed(() =>
-  backendAvailable ? 'SSH 直连 · 只读采集' : '浏览器预览',
+const updatePhase = computed(() => updateController.state.phase);
+const updateBusy = computed(() =>
+  ['checking', 'downloading', 'installing'].includes(updatePhase.value),
 );
+const updateReady = computed(
+  () => updatePhase.value === 'available' || updatePhase.value === 'ready',
+);
+const updateTitle = computed(() => {
+  if (updatePhase.value === 'checking') return '正在检查更新…';
+  if (updatePhase.value === 'downloading') return '正在下载更新…';
+  if (updatePhase.value === 'installing') return '正在安装更新…';
+  if (updatePhase.value === 'ready') return '更新已下载，点击重启安装';
+  if (updatePhase.value === 'available') {
+    const version = updateController.state.info?.version;
+    return version ? `发现新版本 v${version}，点击查看` : '发现新版本，点击查看';
+  }
+  return backendAvailable ? '检查更新' : '检查更新（仅桌面版可用）';
+});
 
-function goToSettings(tab?: 'data') {
-  workspaceOpen.value = false;
-  navigate(tab ? { name: 'settings', tab } : { name: 'settings' });
-}
-
-function onWorkspaceKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return;
-  workspaceOpen.value = false;
-  workspaceTrigger.value?.focus();
-}
-
-watch(workspaceOpen, async (open) => {
-  if (!open) {
-    window.removeEventListener('keydown', onWorkspaceKeydown);
+async function retryOfflineFleet() {
+  if (retryingOffline.value) return;
+  if (!backendAvailable) {
+    toast({
+      title: '真实 SSH 仅桌面版可用',
+      message: '请在桌面客户端中重试离线主机。',
+      tone: 'info',
+    });
     return;
   }
-  window.addEventListener('keydown', onWorkspaceKeydown);
-  await nextTick();
-  workspaceMenu.value?.querySelector<HTMLButtonElement>('button')?.focus();
-});
+  if (offlineCount.value === 0) return;
+  retryingOffline.value = true;
+  try {
+    const { total, recovered } = await retryOfflineServers();
+    if (recovered === total) {
+      toast({
+        title: '离线主机已全部恢复',
+        message: `${recovered}/${total} 台重新连接成功`,
+        tone: 'success',
+      });
+    } else if (recovered > 0) {
+      toast({
+        title: '部分主机已恢复',
+        message: `${recovered}/${total} 台连接成功，其余请检查网络或更新凭据。`,
+        tone: 'warning',
+      });
+    } else {
+      toast({
+        title: '未能恢复连接',
+        message: `${total} 台重试失败，请检查网络或更新凭据。`,
+        tone: 'error',
+      });
+    }
+  } finally {
+    retryingOffline.value = false;
+  }
+}
+
+async function checkForUpdates() {
+  if (updateBusy.value) return;
+  if (!backendAvailable) {
+    toast({
+      title: '更新仅在桌面版可用',
+      message: '请在桌面客户端中检查更新。',
+      tone: 'info',
+    });
+    return;
+  }
+  if (updateReady.value) {
+    navigate({ name: 'settings', tab: 'data' });
+    return;
+  }
+  await flushSettings();
+  await updateController.check({ manual: true });
+  const next = updateController.state.phase;
+  if (next === 'up-to-date') {
+    toast({
+      title: '已是最新版本',
+      message: `当前为 v${APP_VERSION}`,
+      tone: 'success',
+    });
+    return;
+  }
+  if (next === 'available' || next === 'ready') {
+    const version = updateController.state.info?.version;
+    toast({
+      title: next === 'ready' ? '更新已下载，可重启安装' : `发现新版本${version ? ` v${version}` : ''}`,
+      message: '前往设置 → 数据与关于完成更新。',
+      tone: 'info',
+    });
+    navigate({ name: 'settings', tab: 'data' });
+    return;
+  }
+  if (next === 'error') {
+    toast({
+      title: '检查更新失败',
+      message: updateController.state.error?.message ?? '请稍后重试。',
+      tone: 'error',
+    });
+  }
+}
+
+async function hideWindowToTray() {
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().hide();
+  } catch {
+    toast({
+      title: '无法隐藏到托盘',
+      message: '请使用窗口关闭按钮或系统托盘。',
+      tone: 'warning',
+    });
+  }
+}
 
 const pageMeta = computed(() => {
   if (route.value.name === 'monitor') {
@@ -184,29 +288,27 @@ const pageMeta = computed(() => {
     return {
       eyebrow: 'WORKSPACE / ALERTS',
       title: '告警中心',
-      subtitle: `${alertsState.activeCount} 条未处理 · 阈值规则、静音与操作审计`,
+      subtitle: `${alertsState.activeCount} 条未处理`,
     };
   }
   if (route.value.name === 'connections') {
     return {
       eyebrow: 'WORKSPACE / AUDIT LOG',
       title: '连接记录',
-      subtitle: `${state.logs.length} 条审计记录 · 仅元数据，不含口令`,
+      subtitle: `${state.logs.length} 条审计记录`,
     };
   }
   if (route.value.name === 'settings') {
     return {
       eyebrow: 'WORKSPACE / PREFERENCES',
       title: '设置',
-      subtitle: '外观、渲染、安全与本地备份',
+      subtitle: '',
     };
   }
   return {
     eyebrow: 'WORKSPACE / FLEET HEALTH',
     title: '服务器总览',
-    subtitle: `共 ${fleet.value.total} 台主机，${
-      fleet.value.online + fleet.value.warning
-    } 台可连接，打开即知是否健康。`,
+    subtitle: '',
   };
 });
 
@@ -231,7 +333,7 @@ async function refreshFleet() {
 }
 
 function onThemeSelect(key: string) {
-  setTheme('console', key as ThemeId);
+  selectTheme('console', key as ThemeId);
 }
 </script>
 
@@ -253,7 +355,6 @@ function onThemeSelect(key: string) {
         <BrandMark class="console-brand__mark" :size="38" radius="var(--lg-radius-md)" />
         <span class="console-brand__text">
           <strong>LightGuard</strong>
-          <small>轻守卫 · 服务器守卫</small>
         </span>
       </a>
 
@@ -294,7 +395,7 @@ function onThemeSelect(key: string) {
       </nav>
 
       <div class="console-side__foot">
-        <div class="console-workspace" :title="workspaceDetail">
+        <div class="console-workspace" :title="backendAvailable ? 'SSH 直连 · 只读采集' : '浏览器预览'">
           <span class="console-mode__dot" :class="{ 'is-off': !backendAvailable }" aria-hidden="true" />
           <span class="console-workspace__label">{{ backendAvailable ? 'SSH 直连' : '浏览器预览' }}</span>
           <span class="console-workspace__version">v{{ APP_VERSION }}</span>
@@ -356,47 +457,46 @@ function onThemeSelect(key: string) {
             <LgIcon name="alert" :size="12" />
             {{ fleet.attention }} 台需关注
           </span>
-          <LgPopover
-            trigger="click"
-            placement="bottom-end"
-            :show="workspaceOpen"
-            content-style="padding: 0"
-            @update:show="workspaceOpen = $event"
-          >
-            <template #trigger>
-              <button
-                ref="workspaceTrigger"
-                type="button"
-                class="console-avatar"
-                aria-label="工作区菜单"
-                :aria-expanded="workspaceOpen"
-                title="工作区菜单"
-              >
-                LG
-              </button>
-            </template>
-            <div ref="workspaceMenu" class="workspace-menu">
-              <div class="workspace-menu__identity">
-                <span
-                  class="console-mode__dot"
-                  :class="{ 'is-off': !backendAvailable }"
-                  aria-hidden="true"
-                />
-                <span class="workspace-menu__text">
-                  <strong>本地工作区</strong>
-                  <small>{{ workspaceDetail }} · v{{ APP_VERSION }}</small>
-                </span>
-              </div>
-              <button type="button" class="workspace-menu__item" @click="goToSettings()">
-                <LgIcon name="sliders" :size="15" />
-                <span>设置</span>
-              </button>
-              <button type="button" class="workspace-menu__item" @click="goToSettings('data')">
-                <LgIcon name="info" :size="15" />
-                <span>关于 LightGuard</span>
-              </button>
-            </div>
-          </LgPopover>
+          <div class="console-actions" role="group" aria-label="快捷操作">
+            <button
+              type="button"
+              class="console-action"
+              :class="{ 'is-busy': retryingOffline }"
+              :disabled="offlineCount === 0 || retryingOffline"
+              :title="retryOfflineTitle"
+              :aria-label="retryOfflineTitle"
+              :aria-busy="retryingOffline || undefined"
+              @click="retryOfflineFleet"
+            >
+              <LgIcon name="refresh" :size="15" />
+              <span v-if="offlineCount > 0" class="console-action__badge" aria-hidden="true">
+                {{ offlineCount > 99 ? '99+' : offlineCount }}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="console-action"
+              :class="{ 'is-busy': updateBusy }"
+              :disabled="updateBusy"
+              :title="updateTitle"
+              :aria-label="updateTitle"
+              :aria-busy="updateBusy || undefined"
+              @click="checkForUpdates"
+            >
+              <LgIcon name="download" :size="15" />
+              <span v-if="updateReady" class="console-action__dot" aria-hidden="true" />
+            </button>
+            <button
+              v-if="framed"
+              type="button"
+              class="console-action"
+              title="隐藏到托盘"
+              aria-label="隐藏到托盘"
+              @click="hideWindowToTray"
+            >
+              <LgIcon name="tray" :size="15" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -404,19 +504,14 @@ function onThemeSelect(key: string) {
         <div class="console-head__meta">
           <span class="console-eyebrow">{{ pageMeta.eyebrow }}</span>
           <h1>{{ pageMeta.title }}</h1>
-          <p>{{ pageMeta.subtitle }}</p>
+          <p v-if="pageMeta.subtitle">{{ pageMeta.subtitle }}</p>
         </div>
-        <div class="console-head__actions">
-          <LgButton
-            v-if="route.name === 'overview'"
-            size="small"
-            :loading="refreshing"
-            @click="refreshFleet"
-          >
+        <div v-if="route.name === 'overview' && fleet.total > 0" class="console-head__actions">
+          <LgButton size="small" :loading="refreshing" @click="refreshFleet">
             <template #icon><LgIcon name="refresh" :size="14" /></template>
             刷新状态
           </LgButton>
-          <LgButton v-if="route.name !== 'monitor'" type="primary" size="small" @click="openWizard">
+          <LgButton type="primary" size="small" @click="openWizard">
             <template #icon><LgIcon name="plus" :size="15" /></template>
             添加服务器
           </LgButton>
@@ -492,11 +587,6 @@ function onThemeSelect(key: string) {
   font-size: var(--lg-fs-title);
   font-weight: 650;
   letter-spacing: 0.01em;
-}
-
-.console-brand__text small {
-  color: var(--lg-text-muted);
-  font-size: var(--lg-fs-sm);
 }
 
 .console-nav {
@@ -600,96 +690,94 @@ function onThemeSelect(key: string) {
   white-space: nowrap;
 }
 
-.console-avatar {
+.console-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.console-action {
+  position: relative;
   display: grid;
   flex: 0 0 auto;
   place-items: center;
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--lg-primary) 30%, var(--lg-border));
+  border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
-  background: linear-gradient(145deg, var(--lg-primary-soft), var(--lg-accent-soft));
-  color: var(--lg-primary);
-  font-family: var(--lg-font-mono);
-  font-size: var(--lg-fs-label);
-  font-weight: 700;
-  cursor: pointer;
-  transition: border-color var(--lg-dur-fast) var(--lg-ease);
-}
-
-.console-avatar:hover {
-  border-color: var(--lg-primary);
-}
-
-.console-avatar:focus-visible {
-  outline: 2px solid var(--lg-primary);
-  outline-offset: 2px;
-}
-
-.workspace-menu {
-  display: flex;
-  flex-direction: column;
-  min-width: 220px;
-  padding: 6px;
-}
-
-.workspace-menu__identity {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin-bottom: 4px;
-  padding: 8px 9px 10px;
-  border-bottom: var(--lg-border-width) solid var(--lg-border);
-}
-
-.workspace-menu__identity .console-mode__dot {
-  margin-top: 5px;
-}
-
-.workspace-menu__text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.workspace-menu__text strong {
-  color: var(--lg-text);
-  font-size: var(--lg-fs-sm);
-  font-weight: 600;
-}
-
-.workspace-menu__text small {
-  color: var(--lg-text-muted);
-  font-size: var(--lg-fs-label);
-  line-height: 1.5;
-}
-
-.workspace-menu__item {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 8px 9px;
-  border: 0;
-  border-radius: var(--lg-radius-sm);
-  background: transparent;
+  background: var(--lg-surface);
   color: var(--lg-text-secondary);
-  font-family: inherit;
-  font-size: var(--lg-fs-sm);
-  text-align: left;
   cursor: pointer;
+  transition:
+    border-color var(--lg-dur-fast) var(--lg-ease),
+    color var(--lg-dur-fast) var(--lg-ease),
+    background-color var(--lg-dur-fast) var(--lg-ease);
 }
 
-.workspace-menu__item:hover {
+.console-action:not(:disabled):hover {
+  border-color: var(--lg-border-strong);
   background: var(--lg-hover);
   color: var(--lg-text);
 }
 
-.workspace-menu__item:focus-visible {
+.console-action:focus-visible {
   outline: 2px solid var(--lg-primary);
-  outline-offset: -2px;
+  outline-offset: 2px;
+}
+
+.console-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.console-action__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border: 1px solid var(--lg-surface);
+  border-radius: var(--lg-radius-full);
+  background: var(--lg-warning-soft);
+  color: var(--lg-warning);
+  font-family: var(--lg-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.console-action__dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lg-primary);
+  box-shadow: 0 0 0 2px var(--lg-surface);
+}
+
+.console-action.is-busy .lg-icon {
+  animation: console-action-spin 900ms linear infinite;
+}
+
+@keyframes console-action-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-action.is-busy .lg-icon {
+    animation: none;
+  }
 }
 
 .console-mode__dot {

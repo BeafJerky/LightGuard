@@ -108,7 +108,6 @@ function emptyText(): string {
     <header class="transfer-app__head">
       <div class="transfer-app__heading">
         <strong>传输</strong>
-        <span>{{ activeCount }} 个进行中</span>
       </div>
       <button
         type="button"

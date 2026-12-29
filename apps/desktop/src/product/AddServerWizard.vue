@@ -373,7 +373,6 @@ function onShow(value: boolean) {
             <LgInput v-model:value="form.host" placeholder="192.168.1.10 或 server.example.com" :status="errors.host ? 'error' : undefined" />
             <LgInput v-model:value="form.port" class="field__port" placeholder="22" :status="errors.port ? 'error' : undefined" aria-label="SSH 端口" />
           </div>
-          <span class="field__hint">支持 IPv4 与域名，端口默认 22</span>
           <span v-if="errors.host" class="field__error">{{ errors.host }}</span>
           <span v-if="errors.port" class="field__error">{{ errors.port }}</span>
         </label>
@@ -423,7 +422,7 @@ function onShow(value: boolean) {
 
       <div class="wizard__note">
         <LgIcon name="shield" :size="15" />
-        <span>LightGuard 通过 SSH 只读采集系统信息，不会修改服务器配置或数据。</span>
+        <span>默认只读采集系统信息；启用 sudo 提权后仅限所选模块。</span>
       </div>
     </section>
 
@@ -502,14 +501,13 @@ function onShow(value: boolean) {
         />
         <span>
           <strong>保存凭据到系统凭据库</strong>
-          <small>使用 AES-256-GCM 加密后保存在本机；不会进入备份、日志或浏览器存储。</small>
+          <small>使用 AES-256-GCM 加密后保存在本机；仅在连接时使用，不进入备份、日志或浏览器存储。</small>
         </span>
       </label>
 
       <div class="wizard__note">
         <LgIcon name="lock" :size="15" />
         <span>
-          凭据只在连接调用期间传入后端，不写入 localStorage、URL 或连接记录。
           {{ state.settings.hostKey ? '主机指纹校验已开启。' : '主机指纹校验已关闭，仅建议在实验环境使用。' }}
         </span>
       </div>
@@ -539,7 +537,6 @@ function onShow(value: boolean) {
         <span class="result-card__icon"><LgIcon name="check" :size="17" /></span>
         <div>
           <strong>连接成功，已读取系统信息</strong>
-          <p>{{ form.name }} · SSH 会话已加密，服务器桌面已准备好。</p>
           <div class="result-card__meta">
             <span>耗时 <strong>{{ duration || '—' }}</strong></span>
             <span>认证 <strong>{{ authLabel }}</strong></span>

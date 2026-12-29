@@ -211,7 +211,6 @@ onMounted(load);
         <LgIcon name="search" :size="13" />
         <input v-model="keyword" type="search" placeholder="搜索名称、镜像或项目" aria-label="搜索容器" />
       </label>
-      <span class="lgdocker-count">{{ summary }}</span>
     </div>
 
     <div v-if="loading" class="lgdocker-empty">正在读取容器列表…</div>
@@ -236,7 +235,6 @@ onMounted(load);
 
     <div v-else-if="visible.length === 0" class="lgdocker-empty">
       <strong>没有匹配的容器</strong>
-      <span>试试 {{ shortText(keyword, 24) }} 以外的关键词。</span>
     </div>
 
     <div v-else class="lgdocker-rows">

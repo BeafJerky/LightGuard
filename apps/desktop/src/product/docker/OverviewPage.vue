@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
 
     <div v-else-if="!running" class="lgdocker-empty">
       <strong>Docker 服务未运行</strong>
-      <span>{{ capabilities?.message || '启动 Docker 服务后可查看容器与镜像。' }}</span>
+      <span v-if="capabilities?.message">{{ capabilities.message }}</span>
       <button type="button" class="lgdocker-btn" :disabled="serviceBusy" @click="toggleService()">
         <LgIcon name="play" :size="13" />
         启动 Docker 服务

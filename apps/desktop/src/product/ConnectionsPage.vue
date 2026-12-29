@@ -109,7 +109,7 @@ function exportLogs() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast({
       title: '已导出连接记录',
-      message: `${rows.length} 条元数据 · 不含凭据`,
+      message: `${rows.length} 条元数据`,
       tone: 'success',
     });
   } catch {
@@ -140,7 +140,7 @@ async function onClear() {
     <section class="connections-intro">
       <div>
         <h2>审计元数据</h2>
-        <p>记录连接、断开与错误事件。<strong>不保存密码，也不记录终端内容。</strong></p>
+        <p><strong>仅记录连接元数据，不保存密码，也不记录终端内容。</strong></p>
       </div>
       <div class="connections-intro__actions">
         <LgButton size="small" @click="exportLogs">
@@ -220,7 +220,7 @@ async function onClear() {
 
     <footer class="connections-foot">
       <LgIcon name="shield" :size="13" />
-      会话 ID 与主机指纹可用于安全审计。日志默认保留在本地，最多 80 条；导出文件不含凭据。
+      会话 ID 与主机指纹可用于安全审计。日志默认保留在本地，最多 80 条。
     </footer>
   </div>
 </template>

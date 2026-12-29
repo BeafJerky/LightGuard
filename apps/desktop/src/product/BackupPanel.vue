@@ -332,11 +332,6 @@ function closePreview() {
       </div>
     </div>
 
-    <p class="backup-note">
-      <LgIcon name="shield" :size="14" />
-      备份只包含设置与连接元数据，不含口令、私钥或终端内容；导入的连接会标记为“需重新认证”。
-    </p>
-
     <LgModal
       :show="passwordOpen"
       preset="card"
@@ -454,11 +449,6 @@ function closePreview() {
             <small>清空所选范围内的现有配置，再写入备份内容。</small>
           </button>
         </div>
-
-        <p class="backup-note">
-          <LgIcon name="lock" :size="14" />
-          备份不含凭据；新增连接会标记为“需重新认证”，需在系统中更新凭据后才能连接。
-        </p>
       </div>
 
       <template #footer>

@@ -168,7 +168,6 @@ async function openExternal(url: string) {
         <LgButton
           size="small"
           :disabled="!canCheck"
-          :title="state.phase === 'ready' ? '更新包已就绪，重启后安装。' : undefined"
           @click="checkNow"
         >
           {{ checkLabel }}

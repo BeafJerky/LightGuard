@@ -53,7 +53,6 @@ function submit(): void {
       <header class="lgdocker-modal__head">
         <div>
           <strong>构建镜像</strong>
-          <span>docker build -t &lt;tag&gt; -</span>
         </div>
         <button type="button" class="lgdocker-btn" @click="emit('close')">取消</button>
       </header>

@@ -278,6 +278,7 @@ export interface AppSettings {
   desktopBarAutoHide: boolean;
   desktopDock: DesktopDockMode;
   desktopDockAutoHide: boolean;
+  themeLinked: boolean;
   autostart: boolean;
   alerts: AlertSettings;
   updateSource: string;

@@ -74,7 +74,6 @@ async function rescan() {
     <div class="lgapp-head">
       <div>
         <h2>磁盘管理</h2>
-        <p>挂载点与空间占用 · 只读采集</p>
       </div>
       <LgButton size="small" :loading="busy" @click="rescan">
         <template #icon><LgIcon name="refresh" :size="14" /></template>
@@ -139,10 +138,6 @@ async function rescan() {
       <div class="lgapp-info__row">
         <span>inode 使用率</span>
         <strong>{{ inodeText }}</strong>
-      </div>
-      <div class="lgapp-info__row">
-        <span>采集方式</span>
-        <strong>只读 df · /proc/mounts</strong>
       </div>
     </div>
 

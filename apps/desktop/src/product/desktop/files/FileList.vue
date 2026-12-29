@@ -305,7 +305,6 @@ watch(() => props.resetKey, async () => {
       </div>
       <div v-else-if="entries.length === 0" class="lgfiles-list__state">
         <strong>此文件夹为空</strong>
-        <span>没有可见的文件或文件夹。</span>
       </div>
       <div
         v-else-if="mode === 'grid'"

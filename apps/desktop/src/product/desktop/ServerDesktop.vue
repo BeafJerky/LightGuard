@@ -9,7 +9,6 @@ import {
   LgStatusPill,
   chromeOf,
   resolveTheme,
-  themeOptions,
 } from '@lightguard/lightui';
 import type { ThemeId } from '@lightguard/lightui';
 import DesktopIconLayer from '../../desktop/DesktopIconLayer.vue';
@@ -17,6 +16,7 @@ import BrandMark from '../BrandMark.vue';
 import AppIcon from '../../desktop/AppIcon.vue';
 import { APP_ICON_SIZES } from '../../desktop/appIcons';
 import DesktopWindow from './DesktopWindow.vue';
+import DesktopThemePicker from './DesktopThemePicker.vue';
 import {
   DESKTOP_APPS,
   appMeta,
@@ -29,7 +29,7 @@ import { useAutoHideChrome } from './useAutoHideChrome';
 import { dockerApi } from '../docker/api';
 import { addLog, backendAvailable, disconnectServer, retryServer, state } from '../store';
 import { navigateTo } from '../router';
-import { switchScopeTheme } from '../theme';
+import { selectTheme } from '../theme';
 import { confirm, toast } from '../ui';
 import { renderSettings } from '../../render/settings';
 import { isFullscreen, toggleFullscreen } from '../../windowState';
@@ -107,6 +107,7 @@ provide('lg:open-app', open);
 const selectedIcon = ref(-1);
 const startOpen = ref(false);
 const trayOpen = ref(false);
+const themeOpen = ref(false);
 const startQuery = ref('');
 const menuOpen = ref<string | null>(null);
 
@@ -125,7 +126,7 @@ const dockAutoHideActive = computed(
   () => dockFloating.value && state.settings.desktopDockAutoHide && hasMaximizedWindow.value,
 );
 // 开始菜单与托盘挂在 Dock 上，浮层打开期间不能把它们抽走。
-const chromeSuppressed = computed(() => startOpen.value || trayOpen.value);
+const chromeSuppressed = computed(() => startOpen.value || trayOpen.value || themeOpen.value);
 
 const barChrome = useAutoHideChrome({
   active: () => barAutoHideActive.value,
@@ -217,10 +218,6 @@ const clockDate = computed(() => {
   const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   return `${now.value.getMonth() + 1}/${now.value.getDate()} ${weekdays[now.value.getDay()]}`;
 });
-
-const currentTheme = computed(
-  () => themeOptions.find((option) => option.id === state.themes.desktop) ?? themeOptions[0],
-);
 
 const activeWindow = computed(() => windows.value.find((win) => win.app === active.value));
 const appTitle = computed(() => (active.value ? appMeta(active.value).title : '服务器桌面'));
@@ -321,27 +318,13 @@ function closeMenusOnOutside(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (target?.closest('.desk-menubar')) return;
   menuOpen.value = null;
+  if (!target?.closest('.desk-theme-picker') && !target?.closest('.lg-taskbar-theme')) {
+    themeOpen.value = false;
+  }
 }
 
-const themeGlyphs: Record<string, string> = {
-  system: 'monitor',
-  dark: 'moon',
-  light: 'sun',
-  claude: 'book',
-  pixel: 'grid',
-  nes: 'cartridge',
-  tech: 'spark',
-  win11: 'dashboard',
-  'win11-dark': 'dashboard',
-  macos: 'monitor',
-  'macos-dark': 'moon',
-};
-
-const themeSwatches = computed(() =>
-  themeOptions.map((option) => ({
-    ...option,
-    swatch: resolveTheme(option.id, prefersDark.value).color.primary,
-  })),
+const activeThemeId = computed<ThemeId>(() =>
+  state.settings.themeLinked ? state.themes.console : state.themes.desktop,
 );
 
 const retrying = ref(false);
@@ -389,6 +372,7 @@ onBeforeUnmount(() => {
 function onGlobalKey(event: KeyboardEvent) {
   if (event.key !== 'Escape') return;
   if (menuOpen.value) menuOpen.value = null;
+  else if (themeOpen.value) themeOpen.value = false;
   else if (startOpen.value) startOpen.value = false;
   else if (trayOpen.value) trayOpen.value = false;
 }
@@ -398,6 +382,7 @@ function openApp(key: DesktopAppKey) {
   startOpen.value = false;
   startQuery.value = '';
   trayOpen.value = false;
+  themeOpen.value = false;
 }
 
 function isOpen(key: DesktopAppKey) {
@@ -411,6 +396,7 @@ function isMinimized(key: DesktopAppKey) {
 function openSearch() {
   startOpen.value = true;
   trayOpen.value = false;
+  themeOpen.value = false;
 }
 
 function onIconSelect(index: number) {
@@ -426,32 +412,44 @@ function onWallpaperClick() {
   selectedIcon.value = -1;
   startOpen.value = false;
   trayOpen.value = false;
+  themeOpen.value = false;
 }
 
-function pickTheme(id: ThemeId) {
-  switchScopeTheme('desktop', id);
+function onSelectTheme(id: ThemeId) {
+  selectTheme('desktop', id);
 }
 
 function toggleStart() {
   trayOpen.value = false;
+  themeOpen.value = false;
   startOpen.value = !startOpen.value;
   if (!startOpen.value) startQuery.value = '';
 }
 
 function toggleTray() {
   startOpen.value = false;
+  themeOpen.value = false;
   trayOpen.value = !trayOpen.value;
+}
+
+function toggleThemePicker() {
+  startOpen.value = false;
+  trayOpen.value = false;
+  menuOpen.value = null;
+  themeOpen.value = !themeOpen.value;
 }
 
 function onShowDesktop() {
   showDesktop();
   startOpen.value = false;
   trayOpen.value = false;
+  themeOpen.value = false;
 }
 
 function goConsole() {
   startOpen.value = false;
   trayOpen.value = false;
+  themeOpen.value = false;
   navigateTo('overview');
   toast({ title: '已返回控制台', message: `${props.server.name} 的会话保持连接，后台继续只读采样`, tone: 'info', duration: 2400 });
 }
@@ -662,6 +660,7 @@ async function onRetry() {
             :key="app.key"
             type="button"
             class="desk-start__app"
+            :title="app.description"
             @click="openApp(app.key)"
           >
             <AppIcon
@@ -672,30 +671,10 @@ async function onRetry() {
             />
             <span>
               <strong>{{ app.title }}</strong>
-              <small>{{ app.description }}</small>
             </span>
           </button>
         </div>
         <p v-else class="desk-start__empty">没有匹配的应用</p>
-      </div>
-
-      <div class="desk-start__section">
-        <h3>桌面主题</h3>
-        <div class="desk-start__themes">
-          <button
-            v-for="option in themeSwatches"
-            :key="option.id"
-            type="button"
-            class="desk-theme"
-            :class="{ 'is-active': state.themes.desktop === option.id }"
-            :aria-pressed="state.themes.desktop === option.id"
-            :title="option.description"
-            @click="pickTheme(option.id)"
-          >
-            <span class="desk-theme__dot" :style="{ background: option.swatch }" />
-            {{ option.label }}
-          </button>
-        </div>
       </div>
 
       <footer class="desk-start__foot">
@@ -707,7 +686,6 @@ async function onRetry() {
           <LgIcon name="power" :size="13" />
           断开连接
         </button>
-        <span>{{ server.encryption ? `会话加密 · ${server.encryption.cipher}` : 'SSH 直连 · 只读采集' }}</span>
       </footer>
     </section>
 
@@ -717,29 +695,16 @@ async function onRetry() {
         <BrandMark class="desk-tray__mark" :size="26" radius="8px" />
         <div>
           <strong>LightGuard</strong>
-          <small>{{ server.encryption ? 'SSH 直连 · 会话加密' : 'SSH 直连 · 只读采集' }}</small>
         </div>
       </header>
       <div class="desk-tray__row"><span>会话</span><strong class="desk-tray__mono">{{ session }}</strong></div>
-      <div class="desk-tray__row"><span>主题</span><strong>{{ currentTheme.label }}</strong></div>
-      <div class="desk-tray__swatches" role="group" aria-label="快速切换桌面主题">
-        <button
-          v-for="option in themeSwatches"
-          :key="option.id"
-          type="button"
-          class="desk-tray__swatch"
-          :class="{ 'is-active': state.themes.desktop === option.id }"
-          :style="{ background: option.swatch }"
-          :aria-label="option.label"
-          :title="option.label"
-          @click="pickTheme(option.id)"
-        />
-      </div>
       <div class="desk-tray__actions">
         <button type="button" @click="goConsole">返回控制台</button>
         <button type="button" class="is-danger" @click="onDisconnect">断开</button>
       </div>
     </section>
+
+    <DesktopThemePicker :open="themeOpen" :active-id="activeThemeId" @select="onSelectTheme" />
 
     <footer ref="dockEl" class="desk-taskbar">
       <div class="desk-taskbar__left">
@@ -789,13 +754,26 @@ async function onRetry() {
         </button>
         <button
           type="button"
+          class="desk-taskbar__icon lg-taskbar-theme"
+          :class="{ 'is-open': themeOpen }"
+          aria-label="切换桌面主题"
+          aria-haspopup="dialog"
+          :aria-expanded="themeOpen"
+          title="切换桌面主题"
+          @click.stop="toggleThemePicker"
+        >
+          <LgIcon name="sun" :size="15" />
+          <span>主题</span>
+        </button>
+        <button
+          type="button"
           class="desk-taskbar__icon"
           :class="{ 'is-open': trayOpen }"
           aria-label="系统托盘"
           title="系统托盘"
           @click="toggleTray"
         >
-          <LgIcon :name="themeGlyphs[state.themes.desktop] ?? 'moon'" :size="16" />
+          <LgIcon name="tray" :size="16" />
         </button>
         <div class="desk-clock">
           <strong>{{ clockTime }}</strong>
@@ -810,7 +788,7 @@ async function onRetry() {
           <LgIcon :name="connecting ? 'refresh' : 'alert'" :size="22" />
         </span>
         <h2>{{ connecting ? '正在重新建立会话…' : '会话已中断' }}</h2>
-        <p v-if="connecting">正在与 {{ server.ip }}:{{ server.port }} 重新协商 SSH 通道。</p>
+        <p v-if="connecting">{{ server.ip }}:{{ server.port }}</p>
         <template v-else>
           <p>{{ server.error?.message ?? '无法连接目标主机' }}</p>
           <p class="desk-offline__hint">{{ server.error?.hint ?? '请检查网络与凭据后重试。' }}</p>
@@ -1355,42 +1333,6 @@ async function onRetry() {
   white-space: nowrap;
 }
 
-.desk-start__themes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.desk-theme {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border: 1px solid var(--lg-border);
-  border-radius: var(--lg-radius-full);
-  background: var(--lg-bg-soft);
-  color: var(--lg-text-muted);
-  font-size: var(--lg-fs-label);
-  cursor: pointer;
-}
-
-.desk-theme:hover {
-  color: var(--lg-text);
-}
-
-.desk-theme.is-active {
-  border-color: var(--lg-primary);
-  background: var(--lg-primary-soft);
-  color: var(--lg-text);
-  font-weight: 600;
-}
-
-.desk-theme__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
 .desk-start__foot {
   display: flex;
   align-items: center;
@@ -1462,11 +1404,6 @@ async function onRetry() {
   font-size: var(--lg-fs-sm);
 }
 
-.desk-tray__head small {
-  color: var(--lg-text-muted);
-  font-size: var(--lg-fs-label);
-}
-
 .desk-tray__row {
   display: flex;
   align-items: baseline;
@@ -1488,25 +1425,6 @@ async function onRetry() {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.desk-tray__swatches {
-  display: flex;
-  gap: 5px;
-}
-
-.desk-tray__swatch {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.desk-tray__swatch.is-active {
-  border-color: var(--lg-text);
-  box-shadow: 0 0 0 2px var(--lg-surface);
 }
 
 .desk-tray__actions {
@@ -1723,6 +1641,45 @@ async function onRetry() {
 .desk-taskbar__icon:hover {
   background: var(--lg-surface-2);
   color: var(--lg-text);
+}
+
+.desk-taskbar__icon.lg-taskbar-theme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  min-width: 0;
+  padding: 0 10px;
+  border: var(--lg-border-width) solid transparent;
+  border-radius: var(--lg-radius-full);
+  font-size: var(--lg-fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.desk-taskbar__icon.lg-taskbar-theme:hover,
+.desk-taskbar__icon.lg-taskbar-theme.is-open {
+  border-color: var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-text);
+}
+
+.serverdesk.is-dock-floating .desk-taskbar__icon.lg-taskbar-theme {
+  width: auto;
+  height: 36px;
+  padding: 0 11px;
+}
+
+@media (max-width: 719px) {
+  .desk-taskbar__icon.lg-taskbar-theme {
+    width: 36px;
+    padding: 0;
+  }
+
+  .desk-taskbar__icon.lg-taskbar-theme span {
+    display: none;
+  }
 }
 
 .desk-taskbar__label,

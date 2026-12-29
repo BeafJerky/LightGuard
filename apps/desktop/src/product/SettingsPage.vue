@@ -13,6 +13,7 @@ import {
 } from '@lightguard/lightui';
 import type { ThemeId, ThemeTokens } from '@lightguard/lightui';
 import BackupPanel from './BackupPanel.vue';
+import InfoHint from './InfoHint.vue';
 import UpdatePanel from './updater/UpdatePanel.vue';
 import {
   UPDATE_SOURCE_PRESETS,
@@ -33,7 +34,7 @@ import {
 } from './store';
 import { ssh, toSshError } from './ssh';
 import { route } from './router';
-import { switchScopeTheme } from './theme';
+import { switchScopeTheme, switchUnifiedTheme } from './theme';
 import { confirm, toast } from './ui';
 import type {
   AlertSettings,
@@ -119,27 +120,57 @@ const packThemes = computed<ThemeCard[]>(() =>
 const scopes: Array<{
   key: keyof ThemeChoices;
   title: string;
-  description: string;
 }> = [
-  {
-    key: 'console',
-    title: '控制台主题',
-    description: '总览、连接记录、设置、弹窗与添加服务器引导',
-  },
-  {
-    key: 'desktop',
-    title: '服务器桌面主题',
-    description: '壁纸、连接条、任务栏、开始菜单与桌面窗口',
-  },
+  { key: 'console', title: '控制台主题' },
+  { key: 'desktop', title: '服务器桌面主题' },
 ];
 
+const themeUnified = computed(() => state.settings.themeLinked);
+
+const themeScopes = computed(() =>
+  themeUnified.value
+    ? [{ key: 'console' as const, title: '统一主题', badge: '同步保存' }]
+    : scopes.map((scope) => ({ ...scope, badge: '独立保存' })),
+);
+
 function isActive(scope: keyof ThemeChoices, id: ThemeId) {
-  return state.themes[scope] === id;
+  return themeUnified.value ? state.themes.console === id : state.themes[scope] === id;
 }
 
 function pickTheme(scope: keyof ThemeChoices, id: ThemeId) {
   if (isActive(scope, id)) return;
+  if (themeUnified.value) {
+    switchUnifiedTheme(id);
+    return;
+  }
   switchScopeTheme(scope, id);
+}
+
+function themeName(id: ThemeId) {
+  return themeOptions.find((option) => option.id === id)?.label ?? id;
+}
+
+function setThemeUnified(unified: boolean) {
+  if (unified === themeUnified.value) return;
+  if (unified) {
+    updateSettings({ themeLinked: true });
+    const target = state.themes.console;
+    switchUnifiedTheme(target);
+    toast({
+      title: '已切换为统一设置',
+      message: `控制台与服务器桌面统一使用「${themeName(target)}」`,
+      tone: 'info',
+      duration: 2400,
+    });
+    return;
+  }
+  updateSettings({ themeLinked: false });
+  toast({
+    title: '已切换为分别设置',
+    message: '控制台与服务器桌面可分别选择主题',
+    tone: 'info',
+    duration: 2400,
+  });
 }
 
 function previewStyle(tokens: ThemeTokens, scope: keyof ThemeChoices) {
@@ -409,23 +440,42 @@ async function onReset() {
       :aria-label="activeLabel"
     >
       <LgSurface tone="solid" padding="lg" class="settings-card settings-card--wide">
-        <header class="settings-card__head">
+        <header class="settings-card__head settings-card__head--theme">
           <span class="settings-card__icon"><LgIcon name="sun" :size="17" /></span>
           <div class="settings-card__title">
-            <h2>外观</h2>
-            <p>控制台与服务器桌面各有一套独立主题，互不联动</p>
+            <h2>
+              外观
+              <InfoHint
+                label="主题设置方式说明"
+                text="统一设置会把当前控制台主题同步到服务器桌面，之后两端同步切换；切回分别设置后两端保留当前主题并各自独立保存。"
+              />
+            </h2>
           </div>
-          <LgTag size="small" :bordered="false" type="info">两套主题</LgTag>
+          <div class="settings-segment theme-mode" role="group" aria-label="主题设置方式">
+            <button
+              type="button"
+              :class="{ 'is-active': themeUnified }"
+              :aria-pressed="themeUnified"
+              @click="setThemeUnified(true)"
+            >
+              统一设置
+            </button>
+            <button
+              type="button"
+              :class="{ 'is-active': !themeUnified }"
+              :aria-pressed="!themeUnified"
+              @click="setThemeUnified(false)"
+            >
+              分别设置
+            </button>
+          </div>
         </header>
 
-        <div class="theme-scopes">
-          <div v-for="scope in scopes" :key="scope.key" class="theme-scope">
+        <div class="theme-scopes" :class="{ 'is-unified': themeUnified }">
+          <div v-for="scope in themeScopes" :key="scope.key" class="theme-scope">
             <div class="theme-scope__head">
-              <div>
-                <strong>{{ scope.title }}</strong>
-                <span>{{ scope.description }}</span>
-              </div>
-              <span class="theme-scope__badge">独立保存</span>
+              <strong>{{ scope.title }}</strong>
+              <span class="theme-scope__badge">{{ scope.badge }}</span>
             </div>
 
             <div class="theme-gallery">
@@ -592,8 +642,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>服务器桌面状态条</strong>
-            <span>悬浮为居中胶囊；通栏横跨桌面顶部。两种样式下最大化窗口都会让出状态条区域。</span>
+            <strong>
+              服务器桌面状态条
+              <InfoHint text="悬浮为居中胶囊；通栏横跨桌面顶部。两种样式下最大化窗口都会让出状态条区域。" />
+            </strong>
           </div>
           <div class="settings-segment" role="group" aria-label="服务器桌面状态条">
             <button
@@ -611,10 +663,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>状态条自动隐藏</strong>
-            <span>
-              仅悬浮胶囊生效：有窗口最大化时 1.5 秒后隐藏，鼠标移到桌面顶部边缘呼出；隐藏期间最大化窗口铺满桌面。通栏样式下此项不起作用。
-            </span>
+            <strong>
+              状态条自动隐藏
+              <InfoHint text="仅悬浮胶囊生效：有窗口最大化时 1.5 秒后隐藏，鼠标移到桌面顶部边缘呼出；隐藏期间最大化窗口铺满桌面。通栏样式下此项不起作用。" />
+            </strong>
           </div>
           <LgSwitch
             :value="state.settings.desktopBarAutoHide"
@@ -625,8 +677,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>服务器桌面 Dock</strong>
-            <span>悬浮为底部居中胶囊；通栏贴底横跨整个桌面。两种样式下最大化窗口都会让出 Dock 区域。</span>
+            <strong>
+              服务器桌面 Dock
+              <InfoHint text="悬浮为底部居中胶囊；通栏贴底横跨整个桌面。两种样式下最大化窗口都会让出 Dock 区域。" />
+            </strong>
           </div>
           <div class="settings-segment" role="group" aria-label="服务器桌面 Dock">
             <button
@@ -644,10 +698,10 @@ async function onReset() {
 
         <div class="setting-row">
           <div class="setting-text">
-            <strong>Dock 自动隐藏</strong>
-            <span>
-              仅悬浮 Dock 生效：有窗口最大化时 1.5 秒后隐藏，鼠标移到桌面底部边缘呼出；隐藏期间最大化窗口铺满桌面。通栏样式下此项不起作用。
-            </span>
+            <strong>
+              Dock 自动隐藏
+              <InfoHint text="仅悬浮 Dock 生效：有窗口最大化时 1.5 秒后隐藏，鼠标移到桌面底部边缘呼出；隐藏期间最大化窗口铺满桌面。通栏样式下此项不起作用。" />
+            </strong>
           </div>
           <LgSwitch
             :value="state.settings.desktopDockAutoHide"
@@ -655,11 +709,6 @@ async function onReset() {
             @update:value="setDesktopDockAutoHide"
           />
         </div>
-
-        <p class="settings-note">
-          <LgIcon name="info" :size="13" />
-          两套选择分别保存。切换控制台主题不会改变服务器桌面，反之亦然；进入对应界面时才会应用各自主题。
-        </p>
       </LgSurface>
     </section>
 
@@ -673,15 +722,16 @@ async function onReset() {
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="refresh" :size="17" /></span>
           <div class="settings-card__title">
-            <h2>数据刷新</h2>
-            <p>通过只读采集器拉取系统指标</p>
+            <h2>
+              数据刷新
+              <InfoHint text="通过只读采集器拉取系统指标。" />
+            </h2>
           </div>
         </header>
 
         <div class="setting-row">
           <div class="setting-text">
             <strong>自动刷新</strong>
-            <span>保持总览与服务器桌面的数据新鲜度</span>
           </div>
           <LgSwitch
             :value="state.settings.autoRefresh"
@@ -693,7 +743,6 @@ async function onReset() {
         <div class="setting-row">
           <div class="setting-text">
             <strong>刷新频率</strong>
-            <span>当前每 {{ state.settings.interval }} 秒刷新一次</span>
           </div>
           <div class="settings-segment" role="group" aria-label="刷新频率">
             <button
@@ -712,7 +761,6 @@ async function onReset() {
         <div class="setting-row">
           <div class="setting-text">
             <strong>采样窗口</strong>
-            <span>性能监视器展示最近 60 秒的采样</span>
           </div>
           <LgTag size="small" :bordered="false" type="info">60 秒</LgTag>
         </div>
@@ -723,7 +771,6 @@ async function onReset() {
           <span class="settings-card__icon"><LgIcon name="monitor" :size="17" /></span>
           <div class="settings-card__title">
             <h2>窗口与后台</h2>
-            <p>关闭窗口后的去向与托盘驻留</p>
           </div>
         </header>
 
@@ -775,7 +822,6 @@ async function onReset() {
           <span class="settings-card__icon"><LgIcon name="shield" :size="17" /></span>
           <div class="settings-card__title">
             <h2>连接与安全</h2>
-            <p>SSH 直连、主机密钥校验与凭据保护</p>
           </div>
         </header>
 
@@ -846,7 +892,6 @@ async function onReset() {
           <span class="settings-card__icon"><LgIcon name="bell" :size="17" /></span>
           <div class="settings-card__title">
             <h2>通知</h2>
-            <p>只在需要你介入时提醒</p>
           </div>
         </header>
 
@@ -910,8 +955,10 @@ async function onReset() {
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="database" :size="17" /></span>
           <div class="settings-card__title">
-            <h2>配置备份与恢复</h2>
-            <p>导出设置与 SSH 连接元数据；凭据永不明文写入文件</p>
+            <h2>
+              配置备份与恢复
+              <InfoHint text="仅导出设置与 SSH 连接元数据；凭据不会明文写入备份文件。" />
+            </h2>
           </div>
           <LgTag size="small" :bordered="false" type="info">.lgbackup</LgTag>
         </header>
@@ -927,8 +974,10 @@ async function onReset() {
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="refresh" :size="17" /></span>
           <div class="settings-card__title">
-            <h2>更新源</h2>
-            <p>只允许 HTTPS；签名校验始终使用内置公钥，切换源不会降低安全性</p>
+            <h2>
+              更新源
+              <InfoHint text="只允许 HTTPS；签名校验始终使用内置公钥，切换源不会降低安全性。" />
+            </h2>
           </div>
         </header>
 
@@ -971,7 +1020,6 @@ async function onReset() {
           <span class="settings-card__icon"><LgIcon name="info" :size="17" /></span>
           <div class="settings-card__title">
             <h2>关于 LightGuard</h2>
-            <p>轻守卫 · 面向小团队的 SSH 服务器守护台</p>
           </div>
         </header>
 
@@ -1124,6 +1172,18 @@ async function onReset() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+
+.theme-scopes.is-unified {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.theme-scopes.is-unified .theme-grid {
+  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+}
+
+.theme-mode {
+  align-self: flex-start;
 }
 
 .theme-scope {
@@ -1544,6 +1604,14 @@ async function onReset() {
 @media (max-width: 640px) {
   .theme-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-card__head--theme {
+    flex-wrap: wrap;
+  }
+
+  .theme-mode {
+    flex: 1 0 100%;
   }
 
   .setting-row {

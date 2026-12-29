@@ -231,7 +231,6 @@ onBeforeUnmount(() => {
     <header class="lgdocker-pagehead">
       <div>
         <h2>镜像管理</h2>
-        <p>{{ summary }}</p>
       </div>
       <div class="lgdocker-pagehead__actions">
         <button type="button" class="lgdocker-btn" :disabled="actionBusy || loading" @click="importImage()">
@@ -285,7 +284,6 @@ onBeforeUnmount(() => {
 
     <div v-else-if="visible.length === 0" class="lgdocker-empty">
       <strong>没有匹配的镜像</strong>
-      <span>试试其它关键词。</span>
     </div>
 
     <div v-else class="lgdocker-imagelist">

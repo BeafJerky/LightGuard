@@ -24,7 +24,6 @@ const totalTraffic = computed(() => {
     <div class="lgapp-head">
       <div>
         <h2>网络</h2>
-        <p>{{ server.name }} · {{ primary?.name ?? '—' }} · {{ primary?.speed ?? '—' }}</p>
       </div>
       <LgStatusPill :label="statusLabel(server.status)" :tone="statusTone(server.status)" />
     </div>

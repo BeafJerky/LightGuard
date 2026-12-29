@@ -465,7 +465,7 @@ onBeforeUnmount(() => {
     <div class="lgapp-toolbar">
       <span class="lgapp-terminal__note">
         <LgIcon name="terminal" :size="13" />
-        {{ server.user }}@{{ server.name }} · SSH 终端
+        {{ server.user }}@{{ server.name }}
       </span>
       <div class="lgapp-actions">
         <LgButton size="small" :disabled="!canUse || !online || tabs.length >= MAX_TABS" @click="newTab">
@@ -558,7 +558,6 @@ onBeforeUnmount(() => {
           </div>
           <div v-else-if="tab.status === 'connecting' && !tab.terminalId" class="term-overlay is-quiet">
             <strong>正在打开终端…</strong>
-            <p>申请 PTY 并启动远端 Shell。</p>
           </div>
         </div>
       </div>

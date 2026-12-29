@@ -114,7 +114,7 @@ function onShow(value: boolean) {
       :checked="closeRemember"
       @update:checked="(value: boolean) => (closeRemember = value)"
     >
-      记住我的选择，下次不再询问
+      下次不再询问
     </LgCheckbox>
     <template #footer>
       <div class="ui-confirm__actions">

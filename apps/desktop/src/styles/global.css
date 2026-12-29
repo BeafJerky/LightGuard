@@ -103,6 +103,14 @@ textarea {
   }
 }
 
+/* ---------- info hint ---------- */
+/* LgSurface 的直接子级各自形成 z-index:1 的层叠上下文；悬停/聚焦时抬升当前行，
+   避免提示框被后续设置行盖住而看起来透明。 */
+.lg-scope .lg-surface > :has(.info-hint:hover),
+.lg-scope .lg-surface > :has(.info-hint:focus-within) {
+  z-index: 30;
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root),
   ::view-transition-new(root) {

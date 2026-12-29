@@ -66,7 +66,6 @@ onMounted(loadImages);
       <header class="lgdocker-modal__head">
         <div>
           <strong>新建容器</strong>
-          <span>docker run -d</span>
         </div>
         <button type="button" class="lgdocker-btn" @click="emit('close')">取消</button>
       </header>

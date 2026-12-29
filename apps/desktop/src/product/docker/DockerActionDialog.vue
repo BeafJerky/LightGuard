@@ -49,7 +49,6 @@ function dismiss(): void {
 
       <div class="lgdocker-modal__body">
         <template v-if="confirming">
-          <p class="lgdocker-muted">目标：{{ target }}</p>
           <p class="lgdocker-warn" role="note">
             <LgIcon name="alert" :size="13" />
             <span>

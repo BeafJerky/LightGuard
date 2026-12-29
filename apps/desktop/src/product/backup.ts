@@ -153,6 +153,7 @@ function normalizeSettings(value: unknown): BackupSettings {
     desktopBarAutoHide: readBool(value, 'desktopBarAutoHide', false),
     desktopDock: isDesktopDockMode(value.desktopDock) ? value.desktopDock : 'full',
     desktopDockAutoHide: readBool(value, 'desktopDockAutoHide', false),
+    themeLinked: readBool(value, 'themeLinked', false),
     alerts: normalizeAlertSettings(value.alerts),
     updateSource: normalizeUpdateSource(value.updateSource),
     overviewSort: isOverviewSort(value.overviewSort) ? value.overviewSort : 'auto',

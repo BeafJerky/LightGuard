@@ -297,7 +297,7 @@ async function onRemove(server: Server) {
     </section>
 
     <div v-if="state.servers.length === 0" class="overview-empty">
-      <LgEmpty description="还没有服务器。添加第一台 SSH 主机开始使用。">
+      <LgEmpty description="还没有服务器">
         <LgButton type="primary" @click="openWizard">
           <template #icon><LgIcon name="plus" :size="15" /></template>
           添加服务器

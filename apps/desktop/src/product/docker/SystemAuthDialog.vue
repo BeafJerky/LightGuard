@@ -53,7 +53,6 @@ function cancel(): void {
       <header class="lgdocker-modal__head">
         <div>
           <strong>需要系统授权</strong>
-          <span>sudo 密码只用于本次操作</span>
         </div>
         <button type="button" class="lgdocker-btn is-small" aria-label="取消授权" @click="cancel">
           <LgIcon name="x" :size="13" />
@@ -61,7 +60,7 @@ function cancel(): void {
       </header>
 
       <div class="lgdocker-modal__body">
-        <p class="lgdocker-muted">{{ message || '请输入服务器账号的 sudo 密码。' }}</p>
+        <p v-if="message" class="lgdocker-muted">{{ message }}</p>
         <label class="lgdocker-field">
           <LgIcon name="key" :size="13" />
           <input

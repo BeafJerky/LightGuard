@@ -75,6 +75,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   desktopBarAutoHide: false,
   desktopDock: 'full',
   desktopDockAutoHide: false,
+  themeLinked: false,
   autostart: false,
   alerts: DEFAULT_ALERT_SETTINGS,
   updateSource: 'auto',
@@ -125,6 +126,8 @@ function readSettings(value: unknown): AppSettings {
       typeof raw.desktopDockAutoHide === 'boolean'
         ? raw.desktopDockAutoHide
         : DEFAULT_SETTINGS.desktopDockAutoHide,
+    themeLinked:
+      typeof raw.themeLinked === 'boolean' ? raw.themeLinked : DEFAULT_SETTINGS.themeLinked,
     autostart: typeof raw.autostart === 'boolean' ? raw.autostart : DEFAULT_SETTINGS.autostart,
     alerts: normalizeAlertSettings(raw.alerts),
     updateSource: normalizeUpdateSource(raw.updateSource),
@@ -146,6 +149,10 @@ function readThemes(value: unknown): ThemeChoices {
     console: readTheme(raw.console, DEFAULT_THEMES.console),
     desktop: readTheme(raw.desktop, DEFAULT_THEMES.desktop),
   };
+}
+
+function normalizeLinkedThemes(themes: ThemeChoices, settings: AppSettings): ThemeChoices {
+  return settings.themeLinked ? { ...themes, desktop: themes.console } : themes;
 }
 
 function normalizeBackup(value: unknown): BackupSummary | null {
@@ -213,8 +220,8 @@ function loadState(): PersistedState | null {
     const parsed = JSON.parse(raw) as Record<string, unknown> | null;
     if (!parsed) return null;
     const version = typeof parsed.version === 'number' ? parsed.version : 0;
-    const themes = readThemes(parsed.themes);
     const settings = readSettings(parsed.settings);
+    const themes = normalizeLinkedThemes(readThemes(parsed.themes), settings);
     if (version === STORE_VERSION) {
       return {
         version: STORE_VERSION,
@@ -297,8 +304,9 @@ export function markLogsSeen(now = Date.now()) {
 }
 
 function hydrateStored(stored: StoredState) {
-  state.themes = readThemes(stored.themes);
-  state.settings = readSettings(stored.settings);
+  const settings = readSettings(stored.settings);
+  state.themes = normalizeLinkedThemes(readThemes(stored.themes), settings);
+  state.settings = settings;
   state.servers.splice(0, state.servers.length, ...readServers(stored.servers));
   state.logs.splice(0, state.logs.length, ...readLogs(stored.logs));
   state.backup = normalizeBackup(stored.backup);
@@ -1010,6 +1018,9 @@ export async function applyBackup(
               logsSeenAt: localLogsSeenAt,
             };
       state.themes = readThemes(payload.themes);
+      if (state.settings.themeLinked) {
+        state.themes = { ...state.themes, desktop: state.themes.console };
+      }
     }
     persistNow();
     return result;

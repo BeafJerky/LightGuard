@@ -152,7 +152,6 @@ async function onMute(payload: { serverId: string; ruleId: string | null; untilM
       <div v-else-if="!alertsState.items.length && !alertsState.error" class="alerts-empty">
         <LgIcon name="check" :size="22" />
         <p>{{ alertsState.filter === 'open' ? '没有未处理告警' : '没有符合条件的告警' }}</p>
-        <span>已启用规则：CPU / 内存 / 磁盘 / 负载 / 离线 / 指纹变更 / 登录异常</span>
         <button type="button" @click="navigateTo('settings')">去设置阈值</button>
       </div>
 

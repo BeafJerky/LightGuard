@@ -27,16 +27,7 @@ function withMask(apply: () => void) {
   });
 }
 
-export function switchScopeTheme(scope: keyof ThemeChoices, id: ThemeId) {
-  if (state.themes[scope] === id) return;
-  if (scope === 'desktop') {
-    // 桌面主题包含壁纸、特效与大量 canvas 重绘，跳过整页 View Transition，改用轻量遮罩。
-    withMask(() => setTheme(scope, id));
-    return;
-  }
-  const apply = () => {
-    setTheme(scope, id);
-  };
+function runConsoleTransition(apply: () => void) {
   const doc = document as ViewTransitionDocument;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduced || !doc.startViewTransition) {
@@ -51,4 +42,39 @@ export function switchScopeTheme(scope: keyof ThemeChoices, id: ThemeId) {
   });
   transition.finished.catch(() => {});
   transition.ready.catch(() => {});
+}
+
+export function switchScopeTheme(scope: keyof ThemeChoices, id: ThemeId) {
+  if (state.themes[scope] === id) return;
+  if (scope === 'desktop') {
+    // 桌面主题包含壁纸、特效与大量 canvas 重绘，跳过整页 View Transition，改用轻量遮罩。
+    withMask(() => setTheme(scope, id));
+    return;
+  }
+  runConsoleTransition(() => setTheme(scope, id));
+}
+
+export function switchUnifiedTheme(id: ThemeId) {
+  if (state.themes.console === id && state.themes.desktop === id) return;
+  runConsoleTransition(() => {
+    setTheme('console', id);
+    setTheme('desktop', id);
+  });
+}
+
+export function selectTheme(scope: keyof ThemeChoices, id: ThemeId) {
+  if (!state.settings?.themeLinked) {
+    switchScopeTheme(scope, id);
+    return;
+  }
+  if (state.themes.console === id && state.themes.desktop === id) return;
+  if (scope === 'desktop') {
+    // 在桌面内切换时仍保留桌面专用的轻量遮罩，同时把主题同步回控制台。
+    withMask(() => {
+      setTheme('console', id);
+      setTheme('desktop', id);
+    });
+    return;
+  }
+  switchUnifiedTheme(id);
 }

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { CSSProperties } from 'vue';
 import { usePreferredDark } from '@vueuse/core';
 import { LgIcon, resolveTheme, themeOptions } from '@lightguard/lightui';
 import type { ThemeId } from '@lightguard/lightui';
 
-const props = defineProps<{ open: boolean; activeId: ThemeId }>();
+const props = defineProps<{ open: boolean; activeId: ThemeId; placement?: CSSProperties }>();
 const emit = defineEmits<{ select: [id: ThemeId] }>();
 
 const prefersDark = usePreferredDark();
@@ -28,13 +29,15 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <section
-    v-if="props.open"
-    class="desk-theme-picker"
-    role="dialog"
-    aria-label="切换桌面主题"
-    @click.stop
-  >
+  <Transition name="desk-pop">
+    <section
+      v-if="props.open"
+      class="desk-theme-picker"
+      :style="props.placement"
+      role="dialog"
+      aria-label="切换桌面主题"
+      @click.stop
+    >
     <div v-for="group in groups" :key="group.label" class="desk-theme-picker__group">
       <span class="desk-theme-picker__label">{{ group.label }}</span>
       <div class="desk-theme-picker__grid">
@@ -83,9 +86,10 @@ const groups = computed(() => {
             <LgIcon name="check" :size="10" />
           </span>
         </button>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </Transition>
 </template>
 
 <style scoped>

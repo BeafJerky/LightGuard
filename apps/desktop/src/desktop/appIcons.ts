@@ -62,6 +62,8 @@ const TILE_COLOR_TOKEN: Record<string, keyof ThemeColors> = {
 const DARK_INK = '#06101c';
 const LIGHT_INK = '#f4f8fd';
 
+export const LIGHT_INK_MIN_CONTRAST = 2.7;
+
 export const APP_GLYPHS: Record<AppIconKey, AppGlyphPart[]> = {
   about: [
     {
@@ -130,12 +132,15 @@ function schemeBInk(start: string, end: string, mode: ThemeMode): string {
   const dark = Math.min(contrastRatio(start, DARK_INK), contrastRatio(end, DARK_INK));
   const light = Math.min(contrastRatio(start, LIGHT_INK), contrastRatio(end, LIGHT_INK));
   if (dark === 1 && light === 1) return mode === 'dark' ? LIGHT_INK : DARK_INK;
-  return dark >= light ? DARK_INK : LIGHT_INK;
+  if (light >= LIGHT_INK_MIN_CONTRAST) return LIGHT_INK;
+  if (dark >= 3) return DARK_INK;
+  return light >= dark ? LIGHT_INK : DARK_INK;
 }
 
 export function schemeBTile(tileColor: string, theme: ThemeTokens): SchemeBTile {
-  const start = mixColor(tileColor, theme.color.surface2, 0.3);
-  const end = mixColor(tileColor, theme.color.surface, 0.4);
+  const lightMode = theme.mode === 'light';
+  const start = mixColor(tileColor, theme.color.surface2, lightMode ? 0.14 : 0.34);
+  const end = mixColor(tileColor, theme.color.surface, lightMode ? 0.20 : 0.44);
   return {
     start,
     end,

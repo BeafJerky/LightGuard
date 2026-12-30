@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import type { CSSProperties } from 'vue';
 import { useElementSize, usePreferredDark, usePreferredReducedMotion } from '@vueuse/core';
 import {
   LgButton,
@@ -120,6 +121,14 @@ const menuOpen = ref<string | null>(null);
 
 const barEl = ref<HTMLElement | null>(null);
 const dockEl = ref<HTMLElement | null>(null);
+const startBtnEl = ref<HTMLElement | null>(null);
+const searchBtnEl = ref<HTMLElement | null>(null);
+const themeBtnEl = ref<HTMLElement | null>(null);
+const trayBtnEl = ref<HTMLElement | null>(null);
+const startAnchor = ref<'start' | 'search'>('start');
+const startPopStyle = ref<CSSProperties>({});
+const trayPopStyle = ref<CSSProperties>({});
+const themePopStyle = ref<CSSProperties>({});
 
 const hasMaximizedWindow = computed(() =>
   windows.value.some((win) => win.maximized && !win.minimized),
@@ -412,10 +421,90 @@ function isMinimized(key: DesktopAppKey) {
   return windows.value.find((win) => win.app === key)?.minimized ?? false;
 }
 
+type PopoverAlign = 'left' | 'center' | 'right';
+
+function dockPopupWidth(kind: 'start' | 'tray' | 'theme') {
+  const width = shell.value?.getBoundingClientRect().width ?? window.innerWidth;
+  const narrow = width <= 719;
+  if (kind === 'start') return narrow ? Math.max(0, width - 12) : Math.min(560, width - 24);
+  if (kind === 'tray') return narrow ? Math.min(250, width - 12) : 250;
+  return Math.min(390, width - 24);
+}
+
+function dockPopoverStyle(
+  trigger: HTMLElement | null,
+  popupWidth: number,
+  align: PopoverAlign,
+): CSSProperties {
+  const shellRect = shell.value?.getBoundingClientRect();
+  const dockRect = dockEl.value?.getBoundingClientRect();
+  const triggerRect = trigger?.getBoundingClientRect();
+  if (!shellRect || !dockRect || !triggerRect) return {};
+  const edge = shellRect.width <= 719 ? 6 : 8;
+  const maxLeft = Math.max(edge, shellRect.width - popupWidth - edge);
+  let left = triggerRect.left - shellRect.left;
+  if (align === 'center') left += (triggerRect.width - popupWidth) / 2;
+  else if (align === 'right') left += triggerRect.width - popupWidth;
+  left = Math.min(Math.max(Math.round(left), edge), Math.round(maxLeft));
+  const bottom = Math.round(shellRect.bottom - dockRect.top + 8);
+  const originX = triggerRect.left - shellRect.left + triggerRect.width / 2 - left;
+  const origin = Math.max(16, Math.min(popupWidth - 16, Math.round(originX)));
+  return {
+    left: `${left}px`,
+    right: 'auto',
+    bottom: `${bottom}px`,
+    '--desk-pop-origin-x': `${origin}px`,
+  } as CSSProperties;
+}
+
+function updateStartPopover() {
+  if (!startOpen.value) return;
+  const trigger =
+    startAnchor.value === 'search'
+      ? (searchBtnEl.value ?? startBtnEl.value)
+      : (startBtnEl.value ?? searchBtnEl.value);
+  startPopStyle.value = dockPopoverStyle(trigger, dockPopupWidth('start'), 'left');
+}
+
+function updateTrayPopover() {
+  if (!trayOpen.value) return;
+  trayPopStyle.value = dockPopoverStyle(trayBtnEl.value, dockPopupWidth('tray'), 'right');
+}
+
+function updateThemePopover() {
+  if (!themeOpen.value) return;
+  themePopStyle.value = dockPopoverStyle(themeBtnEl.value, dockPopupWidth('theme'), 'center');
+}
+
+function updateOpenPopovers() {
+  updateStartPopover();
+  updateTrayPopover();
+  updateThemePopover();
+}
+
+watch(
+  [
+    shellWidth,
+    shellHeight,
+    dockFloating,
+    fullBar,
+    currentChrome,
+    () => state.themes.desktop,
+    () => state.settings.desktopDock,
+    () => state.settings.desktopBar,
+  ],
+  () => {
+    if (!startOpen.value && !trayOpen.value && !themeOpen.value) return;
+    void nextTick(updateOpenPopovers);
+  },
+);
+
 function openSearch() {
+  startAnchor.value = 'search';
   startOpen.value = true;
   trayOpen.value = false;
   themeOpen.value = false;
+  updateStartPopover();
 }
 
 function onIconSelect(index: number) {
@@ -442,13 +531,19 @@ function toggleStart() {
   trayOpen.value = false;
   themeOpen.value = false;
   startOpen.value = !startOpen.value;
-  if (!startOpen.value) startQuery.value = '';
+  if (startOpen.value) {
+    startAnchor.value = 'start';
+    updateStartPopover();
+  } else {
+    startQuery.value = '';
+  }
 }
 
 function toggleTray() {
   startOpen.value = false;
   themeOpen.value = false;
   trayOpen.value = !trayOpen.value;
+  if (trayOpen.value) updateTrayPopover();
 }
 
 function toggleThemePicker() {
@@ -456,6 +551,7 @@ function toggleThemePicker() {
   trayOpen.value = false;
   menuOpen.value = null;
   themeOpen.value = !themeOpen.value;
+  if (themeOpen.value) updateThemePopover();
 }
 
 function onShowDesktop() {
@@ -559,18 +655,20 @@ async function onRetry() {
           >
             {{ group.label }}
           </button>
-          <div v-if="menuOpen === group.id" class="desk-menubar__menu" role="menu" data-lg-occluder>
-            <button
-              v-for="item in group.items"
-              :key="item.label"
-              type="button"
-              role="menuitem"
-              :disabled="item.disabled"
-              @click.stop="runMenu(item)"
-            >
-              {{ item.label }}
-            </button>
-          </div>
+          <Transition name="desk-menu">
+            <div v-if="menuOpen === group.id" class="desk-menubar__menu" role="menu" data-lg-occluder>
+              <button
+                v-for="item in group.items"
+                :key="item.label"
+                type="button"
+                role="menuitem"
+                :disabled="item.disabled"
+                @click.stop="runMenu(item)"
+              >
+                {{ item.label }}
+              </button>
+            </div>
+          </Transition>
         </div>
       </div>
       <div class="desk-menubar__right">
@@ -684,8 +782,18 @@ async function onRetry() {
       @disconnect="onDisconnect"
     />
 
-    <div v-if="startOpen" class="desk-scrim" data-lg-occluder @click="startOpen = false" />
-    <section v-if="startOpen" class="desk-start" role="dialog" aria-label="开始菜单" data-lg-occluder>
+    <Transition name="desk-fade">
+      <div v-if="startOpen" class="desk-scrim" data-lg-occluder @click="startOpen = false" />
+    </Transition>
+    <Transition name="desk-pop">
+      <section
+        v-if="startOpen"
+        class="desk-start"
+        :style="startPopStyle"
+        role="dialog"
+        aria-label="开始菜单"
+        data-lg-occluder
+      >
       <header class="desk-start__head">
         <span class="desk-start__avatar"><LgIcon name="server" :size="20" /></span>
         <div>
@@ -726,20 +834,31 @@ async function onRetry() {
         <p v-else class="desk-start__empty">没有匹配的应用</p>
       </div>
 
-      <footer class="desk-start__foot">
-        <button type="button" @click="goConsole">
-          <LgIcon name="chevron-left" :size="13" />
-          返回控制台
-        </button>
-        <button type="button" class="is-danger" @click="onDisconnect">
-          <LgIcon name="power" :size="13" />
-          断开连接
-        </button>
-      </footer>
-    </section>
+        <footer class="desk-start__foot">
+          <button type="button" @click="goConsole">
+            <LgIcon name="chevron-left" :size="13" />
+            返回控制台
+          </button>
+          <button type="button" class="is-danger" @click="onDisconnect">
+            <LgIcon name="power" :size="13" />
+            断开连接
+          </button>
+        </footer>
+      </section>
+    </Transition>
 
-    <div v-if="trayOpen" class="desk-scrim" data-lg-occluder @click="trayOpen = false" />
-    <section v-if="trayOpen" class="desk-tray" role="dialog" aria-label="系统托盘" data-lg-occluder>
+    <Transition name="desk-fade">
+      <div v-if="trayOpen" class="desk-scrim" data-lg-occluder @click="trayOpen = false" />
+    </Transition>
+    <Transition name="desk-pop">
+      <section
+        v-if="trayOpen"
+        class="desk-tray"
+        :style="trayPopStyle"
+        role="dialog"
+        aria-label="系统托盘"
+        data-lg-occluder
+      >
       <header class="desk-tray__head">
         <BrandMark class="desk-tray__mark" :size="26" radius="8px" />
         <div>
@@ -747,17 +866,25 @@ async function onRetry() {
         </div>
       </header>
       <div class="desk-tray__row"><span>会话</span><strong class="desk-tray__mono">{{ session }}</strong></div>
-      <div class="desk-tray__actions">
-        <button type="button" @click="goConsole">返回控制台</button>
-        <button type="button" class="is-danger" @click="onDisconnect">断开</button>
-      </div>
-    </section>
+        <div class="desk-tray__actions">
+          <button type="button" @click="goConsole">返回控制台</button>
+          <button type="button" class="is-danger" @click="onDisconnect">断开</button>
+        </div>
+      </section>
+    </Transition>
 
-    <DesktopThemePicker :open="themeOpen" :active-id="activeThemeId" data-lg-occluder @select="onSelectTheme" />
+    <DesktopThemePicker
+      :open="themeOpen"
+      :active-id="activeThemeId"
+      :placement="themePopStyle"
+      data-lg-occluder
+      @select="onSelectTheme"
+    />
 
     <footer ref="dockEl" class="desk-taskbar" data-lg-occluder>
       <div class="desk-taskbar__left">
         <button
+          ref="startBtnEl"
           type="button"
           class="desk-taskbar__start"
           :class="{ 'is-open': startOpen }"
@@ -767,7 +894,7 @@ async function onRetry() {
         >
           <LgIcon name="grid" :size="21" />
         </button>
-        <button type="button" class="desk-taskbar__search" @click="openSearch">
+        <button ref="searchBtnEl" type="button" class="desk-taskbar__search" @click="openSearch">
           <LgIcon name="search" :size="14" />
           搜索应用
         </button>
@@ -802,6 +929,7 @@ async function onRetry() {
           <LgIcon name="monitor" :size="16" />
         </button>
         <button
+          ref="themeBtnEl"
           type="button"
           class="desk-taskbar__icon lg-taskbar-theme"
           :class="{ 'is-open': themeOpen }"
@@ -815,6 +943,7 @@ async function onRetry() {
           <span>主题</span>
         </button>
         <button
+          ref="trayBtnEl"
           type="button"
           class="desk-taskbar__icon"
           :class="{ 'is-open': trayOpen }"
@@ -924,10 +1053,10 @@ async function onRetry() {
   max-width: calc(100% - 24px);
   padding: 0 6px;
   transform: translateX(-50%);
-  border: var(--lg-border-width) solid var(--lg-border-strong);
+  border: var(--lg-border-width) solid color-mix(in srgb, var(--lg-border-strong) 72%, var(--lg-border));
   border-radius: var(--lg-radius-full);
-  background: color-mix(in srgb, var(--lg-surface) 78%, transparent);
-  box-shadow: var(--lg-shadow-sm);
+  background: color-mix(in srgb, var(--lg-surface) 86%, transparent);
+  box-shadow: var(--lg-shadow-overlay, var(--lg-shadow-sm)), inset 0 1px 0 color-mix(in srgb, var(--lg-surface) 65%, transparent);
   backdrop-filter: blur(var(--lg-panel-blur));
   color: var(--lg-text-secondary);
   font-size: var(--lg-fs-label);
@@ -1547,7 +1676,8 @@ async function onRetry() {
   margin-top: auto;
   padding: 0 12px;
   border-top: var(--lg-border-width) solid var(--lg-border);
-  background: color-mix(in srgb, var(--lg-surface) 82%, transparent);
+  background: color-mix(in srgb, var(--lg-surface) 88%, transparent);
+  box-shadow: 0 -8px 24px -20px var(--lg-shadow-color);
   backdrop-filter: blur(var(--lg-panel-blur));
 }
 

@@ -388,7 +388,7 @@ watch(
             }}
           </p>
         </div>
-        <LgButton size="small" :disabled="loading || Boolean(busy)" @click="load()">
+        <LgButton :disabled="loading || Boolean(busy)" @click="load()">
           <template #icon><LgIcon name="refresh" :size="13" /></template>
           刷新
         </LgButton>
@@ -844,11 +844,12 @@ watch(
 .rs-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  gap: 14px;
+  padding: 18px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-lg);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
 }
 
 .rs-card__title {
@@ -899,10 +900,11 @@ watch(
 .rs-select {
   width: 100%;
   height: var(--lg-control-h);
-  padding: 0 8px;
+  padding: 0 12px;
   border: 1px solid var(--lg-border-strong);
   border-radius: var(--lg-radius-sm);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lg-text) 5%, transparent);
   color: var(--lg-text);
   font: inherit;
   font-size: var(--lg-fs-sm);
@@ -940,7 +942,7 @@ watch(
 .rs-mono {
   padding: 1px 5px;
   border-radius: 4px;
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
   color: var(--lg-text-secondary);
   font-family: var(--lg-font-mono);
   font-size: var(--lg-fs-label);
@@ -1028,14 +1030,18 @@ watch(
   overflow: hidden;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
+  background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-sm);
   font-size: var(--lg-fs-sm);
 }
 
 .rs-table__row {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) 0.7fr 0.8fr 0.8fr;
+  align-items: center;
   gap: 8px;
-  padding: 7px 10px;
+  min-height: 36px;
+  padding: 7px 12px;
 }
 
 .rs-table__row + .rs-table__row {
@@ -1043,7 +1049,7 @@ watch(
 }
 
 .rs-table__row--head {
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-label);
 }

@@ -261,9 +261,11 @@
 .lg-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 22px;
-  padding: 0 9px;
+  height: 24px;
+  padding: 0 10px;
+  line-height: 1;
   border: var(--lg-border-width) solid transparent;
   border-radius: var(--lg-radius-full);
   font-size: var(--lg-fs-sm);

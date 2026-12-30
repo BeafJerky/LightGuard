@@ -12,37 +12,43 @@
 
 .lg-scope[data-lg-pack='default'] .console-head__meta h1 {
   font-size: var(--lg-fs-display);
-  font-weight: 600;
+  font-weight: 650;
   letter-spacing: -0.02em;
 }
 
 .lg-scope[data-lg-pack='default'] .console-side {
-  background: color-mix(in srgb, var(--lg-bg-soft) 78%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--lg-surface) 42%, var(--lg-bg-soft)), color-mix(in srgb, var(--lg-bg-soft) 86%, var(--lg-surface)));
+  box-shadow: inset -1px 0 0 var(--lg-border), 10px 0 28px -24px var(--lg-shadow-color);
 }
 
 .lg-scope[data-lg-pack='default'] .console-nav__item {
   min-height: var(--lg-nav-h);
   border-radius: var(--lg-radius-sm);
+  font-weight: 500;
 }
 
 .lg-scope[data-lg-pack='default'] .console-nav__item.is-active {
-  border-color: transparent;
-  background: var(--lg-primary-soft);
+  border-color: color-mix(in srgb, var(--lg-primary) 18%, var(--lg-border));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--lg-primary) 13%, var(--lg-surface)), color-mix(in srgb, var(--lg-primary) 8%, var(--lg-surface)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-surface) 65%, transparent), 0 1px 2px var(--lg-shadow-color);
 }
 
 .lg-scope[data-lg-pack='default'] .console-action {
-  border-color: transparent;
-  background: transparent;
+  border-color: var(--lg-border);
+  background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-sm);
 }
 
 .lg-scope[data-lg-pack='default'] .console-action:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--lg-hover);
+  border-color: var(--lg-border-strong);
+  background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-overlay);
 }
 
 .lg-scope[data-lg-pack='default'] .overview-toolbar {
-  border-radius: var(--lg-radius-md);
-  box-shadow: none;
+  border-radius: var(--lg-radius-lg);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
 }
 
 .lg-scope[data-lg-pack='default'] .server-card {
@@ -57,29 +63,31 @@
 .lg-scope[data-lg-pack='default'] .server-card:hover {
   border-color: var(--lg-border-strong);
   background: color-mix(in srgb, var(--lg-surface) 96%, var(--lg-text) 4%);
-  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
+  box-shadow: var(--lg-shadow-lg);
   transform: none;
 }
 
 .lg-scope[data-lg-pack='default'] .server-card__group {
   border: 1px solid var(--lg-border);
-  border-radius: 4px;
-  background: var(--lg-surface2);
-  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--lg-surface-2);
+  padding: 3px 9px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-surface) 65%, transparent);
 }
 
 .lg-scope[data-lg-pack='default'] .server-card__address {
   border-radius: var(--lg-radius-sm);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='default'] .metric {
   border-radius: var(--lg-radius-sm);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='default'] .lg-pill {
   font-weight: 500;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-surface) 35%, transparent);
 }
 
 /* ============================================================
@@ -248,7 +256,7 @@
 .lg-scope[data-lg-pack='win11'] .server-card__group {
   border: 1px solid var(--lg-border);
   border-radius: 4px;
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
   color: var(--lg-text-muted);
   padding: 1px 6px;
 }
@@ -267,7 +275,7 @@
   min-height: var(--lg-control-h);
   border-radius: 4px;
   border-color: var(--lg-border);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='win11'] .server-card__metrics {
@@ -278,7 +286,7 @@
   padding: 10px 12px;
   border-radius: 4px;
   border-color: var(--lg-border);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='win11'] .overview-card.is-dragover {
@@ -312,7 +320,7 @@
 .lg-scope[data-lg-pack='win11'] .lgapp-hero {
   border-radius: 8px;
   border-color: var(--lg-border);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='win11'] .lgapp-hero__avatar {
@@ -336,7 +344,8 @@
 }
 
 .lg-scope[data-lg-pack='win11'] .lgdesk-win__bar {
-  height: var(--lg-chrome-window-bar-height, 32px);
+  --lg-win-ctrl-icon: 15px;
+  height: var(--lg-chrome-window-bar-height, 40px);
   padding: 0 0 0 10px;
   border-bottom: 1px solid var(--lg-border);
   background: transparent;
@@ -354,7 +363,7 @@
 
 .lg-scope[data-lg-pack='win11'] .lgdesk-win__ctrl {
   width: 46px;
-  height: 32px;
+  height: var(--lg-chrome-window-bar-height, 40px);
   border-radius: 0;
   color: var(--lg-text-secondary);
 }
@@ -392,7 +401,7 @@
   height: 32px;
   border-radius: 4px;
   border-color: var(--lg-border);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='win11'] .desk-taskbar__app {
@@ -612,7 +621,7 @@
   min-height: var(--lg-control-h);
   border-radius: 6px;
   border-color: var(--lg-border);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='macos'] .server-card__metrics {
@@ -623,7 +632,7 @@
   padding: 10px 12px;
   border-radius: 8px;
   border-color: var(--lg-border);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='macos'] .overview-card.is-dragover {
@@ -681,7 +690,7 @@
 .lg-scope[data-lg-pack='macos'] :is(.lgapp-spec, .lgapp-info, .lgapp-kpi, .lgapp-drive, .lgapp-metric, .lgapp-note) {
   border-radius: 8px;
   border-color: var(--lg-border);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
   box-shadow: none;
 }
 
@@ -732,16 +741,35 @@
 .lg-scope[data-lg-pack='macos'] .lgdesk-win__bar.is-macos-controls {
   position: relative;
   justify-content: center;
-  height: var(--lg-chrome-window-bar-height, 40px);
-  padding: 0 12px;
+  height: var(--lg-chrome-window-bar-height, 28px);
+  padding: 0 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--lg-border-strong) 55%, transparent);
   background: transparent;
 }
 
 .lg-scope[data-lg-pack='macos'] .lgdesk-win__bar.is-macos-controls .lgdesk-win__traffic {
   position: absolute;
-  left: 12px;
+  left: 8px;
   gap: 8px;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win__bar.is-macos-controls:has(> .lgfiles-tabbar) {
+  justify-content: flex-start;
+  padding-left: 70px;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win:not(.is-active) .lgdesk-win__light {
+  background: #cfcfcf;
+  color: transparent;
+}
+
+.lg-scope[data-lg-pack='macos'][data-lg-mode='dark'] .lgdesk-win:not(.is-active) .lgdesk-win__light {
+  background: #4a4a4c;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win:not(.is-active) .lgdesk-win__traffic .lgdesk-win__light span,
+.lg-scope[data-lg-pack='macos'] .lgdesk-win:not(.is-active) .lgdesk-win__traffic:hover .lgdesk-win__light span {
+  opacity: 0;
 }
 
 .lg-scope[data-lg-pack='macos'] .lgdesk-win__bar.is-macos-controls .lgdesk-win__icon {
@@ -882,19 +910,19 @@
 .lg-scope[data-lg-pack='tech'] .server-card__group {
   border-radius: 2px;
   border: 1px solid var(--lg-border);
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
   color: var(--lg-text-muted);
   padding: 1px 6px;
 }
 
 .lg-scope[data-lg-pack='tech'] .server-card__address {
   border-radius: 2px;
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='tech'] .server-card .metric {
   border-radius: 2px;
-  background: var(--lg-surface2);
+  background: var(--lg-surface-2);
 }
 
 .lg-scope[data-lg-pack='tech'] .lgdocker-btn {

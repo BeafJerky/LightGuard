@@ -190,12 +190,11 @@ async function copyAddress() {
     </div>
 
     <footer class="server-card__foot">
-      <LgButton v-if="server.needsAuth" size="small" type="warning" ghost @click="emit('credentials', server)">
+      <LgButton v-if="server.needsAuth" type="warning" ghost @click="emit('credentials', server)">
         更新凭据
       </LgButton>
       <LgButton
         v-if="!alive"
-        size="small"
         :loading="connecting"
         :disabled="connecting"
         @click="emit('retry', server)"
@@ -204,7 +203,6 @@ async function copyAddress() {
         重试连接
       </LgButton>
       <LgButton
-        size="small"
         type="primary"
         :disabled="!alive"
         :title="alive ? undefined : '连接恢复后可进入桌面'"
@@ -221,12 +219,12 @@ async function copyAddress() {
 .server-card {
   display: flex;
   flex-direction: column;
-  gap: var(--lg-card-gap);
-  padding: var(--lg-card-pad);
+  gap: 16px;
+  padding: 22px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-lg);
   background: var(--lg-surface);
-  box-shadow: var(--lg-shadow-sm);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
   transition:
     border-color var(--lg-dur-base) var(--lg-ease),
     transform var(--lg-dur-base) var(--lg-ease),
@@ -262,16 +260,19 @@ async function copyAddress() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .server-card__group,
 .server-card__auth {
-  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
   border-radius: var(--lg-radius-full);
   background: var(--lg-hover);
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-label);
+  line-height: 1.2;
 }
 
 .server-card__auth {
@@ -280,10 +281,11 @@ async function copyAddress() {
 }
 
 .server-card__title h3 {
-  margin: 7px 0 0;
+  margin: 9px 0 0;
   font-size: var(--lg-fs-title);
   font-weight: 650;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
 .server-card__name {
@@ -301,9 +303,10 @@ async function copyAddress() {
 }
 
 .server-card__title p {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-sm);
+  line-height: 1.45;
 }
 
 .server-card__actions {
@@ -337,12 +340,14 @@ async function copyAddress() {
   justify-content: space-between;
   gap: 12px;
   min-height: var(--lg-control-h);
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
-  background: var(--lg-bg-soft);
+  background: var(--lg-surface-2);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lg-text) 5%, transparent);
   color: var(--lg-text-secondary);
   font-size: var(--lg-fs-sm);
+  line-height: 1.2;
 }
 
 .mono {
@@ -369,18 +374,19 @@ async function copyAddress() {
 .server-card__metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--lg-space-10);
+  gap: 12px;
 }
 
 .metric {
   display: flex;
   flex-direction: column;
-  gap: var(--lg-space-6);
-  padding: var(--lg-tile-pad-y) var(--lg-tile-pad-x);
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
-  background: var(--lg-bg-soft);
-  min-width: 0;
+  background: var(--lg-surface-2);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-surface) 72%, transparent), 0 1px 2px color-mix(in srgb, var(--lg-shadow-color) 35%, transparent);
 }
 
 .metric__head {
@@ -400,10 +406,10 @@ async function copyAddress() {
 }
 
 .metric__bar {
-  height: 4px;
+  height: 5px;
   overflow: hidden;
   border-radius: var(--lg-radius-full);
-  background: color-mix(in srgb, var(--lg-text) 8%, transparent);
+  background: color-mix(in srgb, var(--lg-text) 10%, transparent);
 }
 
 .metric__bar i {
@@ -447,8 +453,10 @@ async function copyAddress() {
   padding: 14px 12px;
   border: 1px dashed var(--lg-border-strong);
   border-radius: var(--lg-radius-sm);
+  background: color-mix(in srgb, var(--lg-surface-2) 55%, transparent);
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-sm);
+  line-height: 1.45;
 }
 
 .server-card__notice {
@@ -492,16 +500,20 @@ async function copyAddress() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   margin-top: auto;
 }
 
 .tag {
-  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-full);
+  background: var(--lg-surface-2);
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-label);
+  line-height: 1.2;
 }
 
 .server-card__sync {
@@ -515,8 +527,13 @@ async function copyAddress() {
   align-items: center;
   justify-content: flex-end;
   gap: var(--lg-space-8);
-  padding-top: var(--lg-space-10);
+  padding-top: 12px;
   border-top: 1px solid var(--lg-border);
+}
+
+.server-card__foot :deep(.n-button) {
+  min-width: 108px;
+  font-weight: 600;
 }
 
 @media (max-width: 560px) {

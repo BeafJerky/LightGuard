@@ -32,9 +32,11 @@ const style = computed(() => {
     height: `${props.size}px`,
     '--app-icon-glyph-size': `${props.glyph}px`,
   };
-  if (!theme.value || scheme.value !== 'b') return base;
-  const tile = schemeBTile(appTileColor(theme.value, props.tile), theme.value);
-  return { ...base, '--app-icon-ink': tile.ink };
+  if (!theme.value) return base;
+  const color = appTileColor(theme.value, props.tile);
+  if (scheme.value !== 'b') return { ...base, '--tile-color': color };
+  const tile = schemeBTile(color, theme.value);
+  return { ...base, '--tile-color': color, '--app-icon-ink': tile.ink };
 });
 </script>
 

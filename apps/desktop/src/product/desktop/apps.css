@@ -46,12 +46,14 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-height: 34px;
   padding: 8px 12px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--lg-radius-sm);
   background: transparent;
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-sm);
+  line-height: 1.2;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -65,7 +67,7 @@
   background: var(--lg-surface);
   color: var(--lg-text);
   font-weight: 600;
-  box-shadow: var(--lg-shadow-sm);
+  box-shadow: var(--lg-shadow-sm), inset 0 1px 0 color-mix(in srgb, var(--lg-surface) 60%, transparent);
 }
 
 .lgapp-hero {
@@ -75,7 +77,8 @@
   padding: var(--lg-space-16);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-md);
-  background: linear-gradient(135deg, var(--lg-primary-soft), transparent 68%);
+  background: linear-gradient(135deg, var(--lg-primary-soft), transparent 68%), var(--lg-surface);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
 }
 
 .lgapp-hero__avatar {
@@ -150,6 +153,7 @@
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
 }
 
 .lgapp-spec > span {
@@ -180,6 +184,7 @@
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-sm);
 }
 
 .lgapp-info__row {
@@ -240,11 +245,12 @@
 .lgapp-metric {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: var(--lg-tile-pad-y) var(--lg-tile-pad-x);
+  gap: 6px;
+  padding: 12px 14px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-sm);
 }
 
 .lgapp-metric__top {
@@ -274,11 +280,12 @@
 .lgapp-kpi {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: var(--lg-tile-pad-y) var(--lg-tile-pad-x);
+  gap: 3px;
+  padding: 12px 14px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-bg-soft);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lg-text) 4%, transparent);
 }
 
 .lgapp-kpi span {
@@ -323,10 +330,11 @@
 }
 
 .lgapp-chart {
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
 }
 
 .lgapp-chart__head {
@@ -467,11 +475,12 @@
 .lgapp-drive {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
+  gap: 9px;
+  padding: 12px;
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
 }
 
 .lgapp-drive__top {
@@ -675,6 +684,10 @@
   --tile-color: var(--lg-info);
 }
 
+.tile-settings {
+  --tile-color: var(--lg-accent);
+}
+
 @container (max-width: 700px) {
   .lgapp-head {
     flex-wrap: wrap;
@@ -803,21 +816,25 @@
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: var(--lg-control-h-sm, 28px);
-  padding: 0 10px;
+  height: var(--lg-control-h-sm, 32px);
+  padding: 0 12px;
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-sm);
   color: var(--lg-text);
   font: inherit;
   font-size: var(--lg-fs-sm);
+  line-height: 1;
   cursor: pointer;
 }
 
 .sys-btn:hover:not(:disabled) {
   border-color: var(--lg-border-strong);
-  background: var(--lg-hover);
+  background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-overlay);
 }
 
 .sys-btn:disabled {
@@ -850,11 +867,12 @@
 
 .sys-input {
   width: 100%;
-  height: var(--lg-control-h, 32px);
-  padding: 0 10px;
+  height: var(--lg-control-h, 36px);
+  padding: 0 12px;
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lg-text) 5%, transparent);
   color: var(--lg-text);
   font: inherit;
   font-size: var(--lg-fs-sm);
@@ -886,5 +904,67 @@
 @media (prefers-reduced-motion: reduce) {
   .sys-btn.is-busy .lg-icon {
     animation: none;
+  }
+}
+
+/* 桌面浮层：从触发按钮方向展开 / 收起。 */
+.desk-pop-enter-active,
+.desk-pop-leave-active {
+  transition:
+    opacity 160ms var(--lg-ease),
+    transform 190ms var(--lg-ease);
+  transform-origin: var(--desk-pop-origin-x, 50%) 100%;
+}
+
+.desk-pop-enter-from,
+.desk-pop-leave-to {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+}
+
+.desk-pop-leave-active,
+.desk-fade-leave-active {
+  pointer-events: none;
+}
+
+.desk-fade-enter-active,
+.desk-fade-leave-active {
+  transition: opacity 160ms var(--lg-ease);
+}
+
+.desk-fade-enter-from,
+.desk-fade-leave-to {
+  opacity: 0;
+}
+
+.desk-menu-enter-active,
+.desk-menu-leave-active {
+  transition:
+    opacity 120ms var(--lg-ease),
+    transform 160ms var(--lg-ease);
+  transform-origin: top left;
+}
+
+.desk-menu-enter-from,
+.desk-menu-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-pop-enter-active,
+  .desk-pop-leave-active,
+  .desk-fade-enter-active,
+  .desk-fade-leave-active,
+  .desk-menu-enter-active,
+  .desk-menu-leave-active {
+    transition: none;
+  }
+
+  .desk-pop-enter-from,
+  .desk-pop-leave-to,
+  .desk-menu-enter-from,
+  .desk-menu-leave-to {
+    transform: none;
   }
 }

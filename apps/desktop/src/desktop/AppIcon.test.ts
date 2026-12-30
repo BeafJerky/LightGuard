@@ -50,4 +50,12 @@ describe('AppIcon', () => {
     expect(wrapper.get('.app-icon').classes()).toContain('app-icon--a');
   });
 
+  it('writes the tile color inline for the settings tile', () => {
+    const wrapper = mountIcon('light', { app: 'settings', tile: 'tile-settings' });
+    const root = wrapper.get('.app-icon');
+    expect(root.classes()).toContain('tile-settings');
+    expect(root.attributes('style')).toContain('--tile-color');
+    expect(root.attributes('style')).toContain('--app-icon-ink: #f4f8fd');
+  });
+
 });

@@ -139,6 +139,9 @@ describe('theme tokens', () => {
     expect(chromeOf(dark).windowControls).toBe('macos');
     expect(chromeOf(dark).dock).toBe('macos');
     expect(toCssVars(light)['--lg-chrome-menubar-height']).toBe('28px');
+    expect(toCssVars(light)['--lg-chrome-window-bar-height']).toBe('28px');
+    expect(toCssVars(themes.win11)['--lg-chrome-window-bar-height']).toBe('40px');
+    expect(toCssVars(themes.light)['--lg-chrome-window-bar-height']).toBe('44px');
     expect(chromeOf(themes.dark).menuBar).toBe(false);
   });
 

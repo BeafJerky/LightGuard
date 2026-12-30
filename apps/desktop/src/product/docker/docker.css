@@ -142,19 +142,29 @@
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: var(--lg-control-h);
-  padding: 0 12px;
+  padding: 0 14px;
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface-2);
+  box-shadow: var(--lg-shadow-sm);
   color: var(--lg-text-secondary);
   font-size: var(--lg-fs-sm);
+  line-height: 1;
   cursor: pointer;
+  transition:
+    background-color var(--lg-dur-fast) var(--lg-ease),
+    border-color var(--lg-dur-fast) var(--lg-ease),
+    box-shadow var(--lg-dur-fast) var(--lg-ease),
+    color var(--lg-dur-fast) var(--lg-ease);
 }
 
 .lgdocker-btn:hover:not(:disabled) {
-  background: var(--lg-hover);
+  border-color: var(--lg-border-strong);
+  background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-overlay);
   color: var(--lg-text);
 }
 

@@ -7,6 +7,7 @@ import {
   appIconScheme,
   appTileColor,
   contrastRatio,
+  LIGHT_INK_MIN_CONTRAST,
   schemeBTile,
 } from './appIcons';
 
@@ -52,7 +53,7 @@ describe('app icon scheme', () => {
 describe('scheme B palette', () => {
   const vivid = Object.values(themes).filter((theme) => appIconScheme(theme.id) === 'b');
 
-  it('keeps glyph ink at or above 3:1 against both gradient ends', () => {
+  it('keeps glyph ink at or above the light-ink floor against both gradient ends', () => {
     expect(vivid.length).toBe(6);
     for (const theme of vivid) {
       for (const app of DESKTOP_APPS) {
@@ -60,8 +61,12 @@ describe('scheme B palette', () => {
         const tile = schemeBTile(color, theme);
         const start = contrastRatio(tile.start, tile.ink);
         const end = contrastRatio(tile.end, tile.ink);
-        expect(start, `${theme.id}/${app.key}/start`).toBeGreaterThanOrEqual(3);
-        expect(end, `${theme.id}/${app.key}/end`).toBeGreaterThanOrEqual(3);
+        expect(start, `${theme.id}/${app.key}/start`).toBeGreaterThanOrEqual(
+          LIGHT_INK_MIN_CONTRAST,
+        );
+        expect(end, `${theme.id}/${app.key}/end`).toBeGreaterThanOrEqual(
+          LIGHT_INK_MIN_CONTRAST,
+        );
       }
     }
   });
@@ -73,6 +78,21 @@ describe('scheme B palette', () => {
     expect(tile.end).not.toBe(theme.color.primary);
     expect(tile.border).not.toBe(theme.color.border);
     expect(['#06101c', '#f4f8fd']).toContain(tile.ink);
+  });
+
+  it('prefers light glyph ink on colored tiles above the lightness floor', () => {
+    for (const id of ['light', 'dark', 'win11', 'macos'] as const) {
+      const theme = themes[id];
+      for (const app of DESKTOP_APPS) {
+        const tile = schemeBTile(appTileColor(theme, app.tile), theme);
+        const light = Math.min(
+          contrastRatio(tile.start, '#f4f8fd'),
+          contrastRatio(tile.end, '#f4f8fd'),
+        );
+        if (light >= LIGHT_INK_MIN_CONTRAST) expect(tile.ink, `${id}/${app.key}`).toBe('#f4f8fd');
+        else expect(tile.ink, `${id}/${app.key}`).toBe('#06101c');
+      }
+    }
   });
 });
 

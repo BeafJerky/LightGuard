@@ -8,7 +8,7 @@ export const WINDOWS_CHROME: ThemeChrome = {
   metrics: {
     menuBarHeight: '0px',
     windowRadius: 'var(--lg-radius-md)',
-    windowBarHeight: '36px',
+    windowBarHeight: '44px',
     trafficLightSize: '12px',
     dockHeight: '50px',
     dockMagnification: '1',
@@ -23,7 +23,7 @@ const MACOS_CHROME: ThemeChrome = {
   metrics: {
     menuBarHeight: '28px',
     windowRadius: '12px',
-    windowBarHeight: '40px',
+    windowBarHeight: '28px',
     trafficLightSize: '12px',
     dockHeight: '64px',
     dockMagnification: '1.28',

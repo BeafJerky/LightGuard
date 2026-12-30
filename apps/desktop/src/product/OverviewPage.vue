@@ -280,14 +280,12 @@ async function onRemove(server: Server) {
         </span>
         <LgSelect
           v-model:value="group"
-          size="small"
           :options="groupOptions"
           class="overview-group"
           aria-label="按分组筛选"
         />
         <LgSelect
           :value="sort"
-          size="small"
           :options="sortOptions"
           class="overview-sort"
           aria-label="排序方式"
@@ -367,38 +365,45 @@ async function onRemove(server: Server) {
 .overview-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--lg-toolbar-gap);
-  padding: var(--lg-toolbar-pad-y) var(--lg-toolbar-pad-x);
+  gap: 12px;
+  padding: 12px 14px;
   border: 1px solid var(--lg-border);
-  border-radius: var(--lg-radius-md);
+  border-radius: var(--lg-radius-lg);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
 }
 
 .overview-search {
-  flex: 1 1 240px;
-  max-width: 360px;
+  flex: 1 1 280px;
+  max-width: 420px;
   min-width: 0;
 }
 
 .overview-segment {
   display: inline-flex;
-  gap: 2px;
+  align-items: center;
+  gap: 3px;
+  height: var(--lg-control-h);
   padding: 2px;
   border: 1px solid var(--lg-border);
-  border-radius: var(--lg-radius-sm);
+  border-radius: var(--lg-radius-md);
   background: var(--lg-bg-soft);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lg-text) 5%, transparent);
 }
 
 .overview-segment button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 9px;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--lg-radius-sm);
   background: transparent;
   color: var(--lg-text-muted);
   font-size: var(--lg-fs-sm);
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -418,7 +423,7 @@ async function onRemove(server: Server) {
   background: var(--lg-surface);
   color: var(--lg-text);
   font-weight: 600;
-  box-shadow: var(--lg-shadow-sm);
+  box-shadow: var(--lg-shadow-sm), 0 2px 8px -4px var(--lg-shadow-color);
 }
 
 .overview-segment button.is-active span {
@@ -428,7 +433,7 @@ async function onRemove(server: Server) {
 .overview-toolbar__right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin-left: auto;
 }
 
@@ -442,11 +447,11 @@ async function onRemove(server: Server) {
 }
 
 .overview-group {
-  width: 132px;
+  width: 150px;
 }
 
 .overview-sort {
-  width: 118px;
+  width: 140px;
 }
 
 .overview-grid {

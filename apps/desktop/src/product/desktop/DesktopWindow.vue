@@ -353,7 +353,7 @@ onBeforeUnmount(() => {
       </div>
       <div v-if="windowControls !== 'macos'" class="lgdesk-win__controls">
         <button type="button" class="lgdesk-win__ctrl" aria-label="最小化" @click.stop="emit('minimize')">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 8h11.6" /></svg>
         </button>
         <button
           type="button"
@@ -361,10 +361,16 @@ onBeforeUnmount(() => {
           :aria-label="win.maximized ? '还原' : '最大化'"
           @click.stop="emit('maximize')"
         >
-          <LgIcon :name="win.maximized ? 'copy' : 'maximize'" :size="13" />
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <template v-if="win.maximized">
+              <rect x="5.6" y="5.6" width="7.2" height="7.2" rx="1.1" />
+              <path d="M3.6 10.4V4.3a1.1 1.1 0 0 1 1.1-1.1h6.1" />
+            </template>
+            <path v-else d="M2.4 5.9V2.4H5.9M10.1 2.4h3.5v3.5M2.4 10.1v3.5h3.5M10.1 13.6h3.5v-3.5" />
+          </svg>
         </button>
         <button type="button" class="lgdesk-win__ctrl is-close" aria-label="关闭" @click.stop="emit('close')">
-          <LgIcon name="x" :size="13" />
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.2 3.2 9.6 9.6M12.8 3.2 3.2 12.8" /></svg>
         </button>
       </div>
     </header>
@@ -394,7 +400,7 @@ onBeforeUnmount(() => {
   border: var(--lg-border-width) solid var(--lg-border-strong);
   border-radius: var(--lg-chrome-window-radius, var(--lg-radius-md));
   background: var(--lg-bg);
-  box-shadow: var(--lg-shadow-lg);
+  box-shadow: var(--lg-shadow-window, var(--lg-shadow-lg));
   outline: none;
   transition:
     box-shadow var(--lg-dur-base) var(--lg-ease),
@@ -421,8 +427,8 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  height: var(--lg-chrome-window-bar-height, 36px);
-  padding: 0 6px 0 9px;
+  height: var(--lg-chrome-window-bar-height, 44px);
+  padding: 0 4px 0 10px;
   border-bottom: var(--lg-border-width) solid var(--lg-border);
   background: var(--lg-surface-2);
   cursor: grab;
@@ -609,14 +615,14 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
 }
 
 .lgdesk-win__ctrl {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 26px;
+  width: 40px;
+  height: 36px;
   padding: 0;
   border: 0;
   border-radius: var(--lg-radius-sm);
@@ -636,12 +642,13 @@ onBeforeUnmount(() => {
 }
 
 .lgdesk-win__ctrl svg {
-  width: 12px;
-  height: 12px;
+  width: var(--lg-win-ctrl-icon, 17px);
+  height: var(--lg-win-ctrl-icon, 17px);
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 1.45;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .lgdesk-win__body {

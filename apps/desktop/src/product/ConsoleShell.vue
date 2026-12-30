@@ -513,11 +513,11 @@ function onThemeSelect(key: string) {
           <p v-if="pageMeta.subtitle">{{ pageMeta.subtitle }}</p>
         </div>
         <div v-if="route.name === 'overview' && fleet.total > 0" class="console-head__actions">
-          <LgButton size="small" :loading="refreshing" @click="refreshFleet">
+          <LgButton :loading="refreshing" @click="refreshFleet">
             <template #icon><LgIcon name="refresh" :size="14" /></template>
             刷新状态
           </LgButton>
-          <LgButton type="primary" size="small" @click="openWizard">
+          <LgButton type="primary" @click="openWizard">
             <template #icon><LgIcon name="plus" :size="15" /></template>
             添加服务器
           </LgButton>
@@ -598,7 +598,7 @@ function onThemeSelect(key: string) {
 .console-nav {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .console-nav__item {
@@ -612,15 +612,22 @@ function onThemeSelect(key: string) {
   border-radius: var(--lg-radius-sm);
   color: var(--lg-text-secondary);
   font-size: var(--lg-fs-body);
+  line-height: 1.2;
   text-decoration: none;
   transition:
     background-color var(--lg-dur-fast) var(--lg-ease),
+    box-shadow var(--lg-dur-fast) var(--lg-ease),
+    border-color var(--lg-dur-fast) var(--lg-ease),
     color var(--lg-dur-fast) var(--lg-ease);
 }
 
 .console-nav__item:hover {
   background: var(--lg-hover);
   color: var(--lg-text);
+}
+
+.console-nav__item .lg-icon {
+  flex: 0 0 auto;
 }
 
 .console-nav__item.is-active {
@@ -672,10 +679,12 @@ function onThemeSelect(key: string) {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  min-height: 42px;
+  padding: 9px 12px;
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-sm);
 }
 
 .console-workspace__label {
@@ -708,24 +717,27 @@ function onThemeSelect(key: string) {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--lg-icon-btn);
+  height: var(--lg-icon-btn);
   padding: 0;
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-surface);
   color: var(--lg-text-secondary);
+  box-shadow: var(--lg-shadow-sm);
   cursor: pointer;
   transition:
     border-color var(--lg-dur-fast) var(--lg-ease),
+    box-shadow var(--lg-dur-fast) var(--lg-ease),
     color var(--lg-dur-fast) var(--lg-ease),
     background-color var(--lg-dur-fast) var(--lg-ease);
 }
 
 .console-action:not(:disabled):hover {
   border-color: var(--lg-border-strong);
-  background: var(--lg-hover);
+  background: var(--lg-surface);
   color: var(--lg-text);
+  box-shadow: var(--lg-shadow-overlay);
 }
 
 .console-action:focus-visible {
@@ -867,10 +879,11 @@ function onThemeSelect(key: string) {
   align-items: center;
   justify-content: space-between;
   gap: var(--lg-space-12);
-  height: 50px;
+  height: 54px;
   padding: 0 var(--lg-page-pad-x);
   border-bottom: var(--lg-border-width) solid var(--lg-border);
   background: color-mix(in srgb, var(--lg-bg-soft) 78%, transparent);
+  box-shadow: 0 1px 0 var(--lg-border), 0 8px 24px -22px var(--lg-shadow-color);
   backdrop-filter: blur(var(--lg-panel-blur));
 }
 
@@ -901,14 +914,18 @@ function onThemeSelect(key: string) {
 .console-fullscreen {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 3px 9px;
+  height: var(--lg-control-h-sm);
+  padding: 0 12px;
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-full);
   background: var(--lg-surface);
   color: var(--lg-text-secondary);
   font-size: var(--lg-fs-label);
+  line-height: 1;
   white-space: nowrap;
+  box-shadow: var(--lg-shadow-sm);
   cursor: pointer;
 }
 
@@ -920,8 +937,11 @@ function onThemeSelect(key: string) {
 .console-attention {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 3px 8px;
+  height: var(--lg-control-h-sm);
+  padding: 0 10px;
+  line-height: 1;
   border: var(--lg-border-width) solid color-mix(in srgb, var(--lg-warning) 28%, var(--lg-border));
   border-radius: var(--lg-radius-full);
   background: var(--lg-warning-soft);
@@ -932,10 +952,10 @@ function onThemeSelect(key: string) {
 
 .console-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--lg-space-20);
-  padding: 24px var(--lg-page-pad-x) 0;
+  padding: 26px var(--lg-page-pad-x) 0;
   flex-wrap: wrap;
 }
 
@@ -962,9 +982,9 @@ function onThemeSelect(key: string) {
 .console-head__meta h1 {
   margin: 0;
   font-family: var(--lg-font-display, var(--lg-font-sans));
-  font-size: clamp(26px, 2.6vw, 30px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: var(--lg-fs-display);
+  font-weight: 650;
+  letter-spacing: -0.02em;
   line-height: 1.2;
 }
 
@@ -978,6 +998,11 @@ function onThemeSelect(key: string) {
   display: flex;
   align-items: center;
   gap: var(--lg-space-10);
+}
+
+.console-head__actions :deep(.n-button) {
+  min-width: 106px;
+  font-weight: 600;
 }
 
 .console-demo-tag {

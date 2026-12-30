@@ -16,13 +16,45 @@
   border-color: transparent;
 }
 
-/* ---------- 默认深 / 浅：克制的开发者工具控件 ---------- */
+/* ---------- 默认深 / 浅：有层次但仍克制的开发者工具控件 ---------- */
 [data-lg-pack="default"] .n-button {
   font-weight: 500;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 1px 2px rgba(15, 23, 42, 0.07);
+}
+
+[data-lg-pack="default"][data-lg-mode="dark"] .n-button {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 2px rgba(0, 0, 0, 0.32);
 }
 
 [data-lg-pack="default"] .n-button--primary-type {
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12) inset;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 58%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 1px 2px rgba(8, 127, 91, 0.26),
+    0 5px 14px -7px rgba(8, 127, 91, 0.45);
+}
+
+[data-lg-pack="default"][data-lg-mode="dark"] .n-button--primary-type {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 1px 2px rgba(0, 0, 0, 0.32),
+    0 5px 14px -7px rgba(63, 185, 80, 0.4);
+}
+
+[data-lg-pack="default"] :is(.n-input, .n-base-selection) {
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.045),
+    0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+[data-lg-pack="default"][data-lg-mode="dark"] :is(.n-input, .n-base-selection) {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.24),
+    0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 [data-lg-pack="default"] .lg-pill {

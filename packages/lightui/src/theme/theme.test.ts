@@ -112,8 +112,9 @@ describe('theme tokens', () => {
     expect(dark.pack).toBe('win11');
 
     expect(light.radius.sm).toBe('4px');
-    expect(light.radius.md).toBe('8px');
-    expect(dark.radius.md).toBe('8px');
+    expect(light.radius.md).toBe('4px');
+    expect(light.radius.lg).toBe('8px');
+    expect(dark.radius.md).toBe('4px');
     expect(light.font.sans).toContain('Segoe UI Variable');
     expect(dark.font.sans).toContain('Segoe UI Variable');
     expect(light.font.mono).toContain('Cascadia');
@@ -124,6 +125,8 @@ describe('theme tokens', () => {
     expect(dark.color.primary).toBe('#60cdff');
     expect(dark.color.onPrimary).toBe('#000000');
     expect(light.motion.base).toBe('167ms');
+    expect(light.typography.body).toBe('14px');
+    expect(light.metrics.control).toBe('32px');
   });
 
   it('ships a macOS pair with menu bar and traffic lights', () => {
@@ -169,6 +172,25 @@ describe('toCssVars', () => {
     expect(vars['--lg-icon-stroke']).toBe(theme.icon.stroke);
   });
 
+  it('emits theme typography, control metrics and platform materials', () => {
+    const win = toCssVars(themes.win11);
+    expect(win['--lg-fs-body']).toBe('14px');
+    expect(win['--lg-control-h']).toBe('32px');
+    expect(win['--lg-window-bg']).toBe(themes.win11.surface.windowBg);
+    expect(win['--lg-shadow-window']).toBe(themes.win11.shadow.window);
+    expect(win['--lg-focus-ring']).toBe(themes.win11.focusRing);
+
+    const mac = toCssVars(themes.macos);
+    expect(mac['--lg-fs-body']).toBe('13px');
+    expect(mac['--lg-control-h']).toBe('28px');
+    expect(mac['--lg-panel-saturate']).toBe('180%');
+
+    expect(themes.dark.surface.appBackdrop).toBe('plain');
+    expect(themes.win11.surface.appBackdrop).toBe('plain');
+    expect(themes.macos.surface.appBackdrop).toBe('plain');
+    expect(themes.tech.surface.appBackdrop).toBe('plain');
+  });
+
   it('maps the same token set for every theme', () => {
     const reference = Object.keys(toCssVars(themes.dark)).sort();
     for (const [, theme] of themeEntries) {
@@ -195,7 +217,9 @@ describe('toNaiveOverrides', () => {
     expect(overrides.Message?.color).toBe(theme.color.surface2);
     expect(overrides.Modal?.color).toBe(theme.color.surface);
     expect(overrides.Dialog?.titleTextColor).toBe(theme.color.text);
-    expect(overrides.Input?.boxShadowFocus).toContain(theme.color.primarySoft);
+    expect(overrides.Input?.boxShadowFocus).toBe(
+      theme.focusRing ?? `0 0 0 3px ${theme.color.primarySoft}`,
+    );
   });
 
   it('inverts tooltip surfaces for light and dark modes', () => {

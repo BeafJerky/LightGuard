@@ -11,3 +11,13 @@
   1. `npm pack @fontsource/fusion-pixel-12px-monospaced-sc@5.3.0 --pack-destination /tmp/lg-font`
   2. 解包后取 `package/files/fusion-pixel-12px-monospaced-sc-latin-400-normal.woff2` 作为源文件
   3. `python tools/build-pixel-font.py <源文件路径>`（默认路径为 `/tmp/lg-font/source.woff2`；Windows 下 `/tmp` 映射到当前盘符的 `\tmp`）
+
+
+# LG Inter 字体来源
+
+- 上游字体：Inter Variable（Rasmus Andersson，https://github.com/rsms/inter）
+- 上游版本：fontsource 包 `@fontsource-variable/inter@6.0.1`
+- 许可：SIL Open Font License 1.1（见 `OFL-Inter.txt`）
+- 本文件：`inter-latin-wght-normal.woff2`、`inter-latin-ext-wght-normal.woff2`
+- 使用范围：默认 / 科技 / macOS 主题的拉丁文字与数字；中文继续回退系统字体
+- 原因：Windows 上没有 SF Pro / PingFang，使用 Inter 近似 SF Pro Text 的拉丁字形与数字节奏；仅在 LightGuard 内以 `LG Inter` 族名加载

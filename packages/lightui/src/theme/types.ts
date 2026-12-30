@@ -50,6 +50,9 @@ export interface ThemeColors {
 
 export interface ThemeSurface {
   panelBlur: string;
+  panelSaturate?: string;
+  /** 控制台背景画布的光晕策略；plain 用于成熟平台主题的平面材质。 */
+  appBackdrop?: 'glow' | 'plain';
   texture: string;
   textureSize: string;
   textureOpacity: string;
@@ -58,6 +61,35 @@ export interface ThemeSurface {
   appGridSize: string;
   desktopWallpaper: string;
   desktopVignette: string;
+  windowBg?: string;
+  sidebarBg?: string;
+  toolbarBg?: string;
+  popoverBg?: string;
+  menubarBg?: string;
+  dockBg?: string;
+}
+
+export interface ThemeTypography {
+  label: string;
+  sm: string;
+  body: string;
+  title: string;
+  sub: string;
+  metric: string;
+  display: string;
+  mono: string;
+  lineHeight: string;
+}
+
+export interface ThemeMetrics {
+  control: string;
+  controlSmall: string;
+  controlTiny: string;
+  controlLarge: string;
+  iconButton: string;
+  iconButtonSmall: string;
+  navHeight: string;
+  rowHeight: string;
 }
 
 export interface ThemeTokens {
@@ -79,7 +111,13 @@ export interface ThemeTokens {
     lg: string;
     hard: string;
     color: string;
+    card?: string;
+    overlay?: string;
+    window?: string;
   };
+  focusRing?: string;
+  typography: ThemeTypography;
+  metrics: ThemeMetrics;
   font: {
     sans: string;
     mono: string;

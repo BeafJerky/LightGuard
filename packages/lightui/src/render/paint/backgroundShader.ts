@@ -18,6 +18,7 @@ uniform float u_gridStep;
 uniform float u_gridOn;
 uniform float u_scan;
 uniform float u_dark;
+uniform float u_glow;
 out vec4 outColor;
 
 void main() {
@@ -25,11 +26,13 @@ void main() {
   vec2 p = vec2(uv.x * u_res.x / u_res.y, 1.0 - uv.y);
   vec3 color = u_bg;
 
-  float g1 = distance(p, vec2(0.18 * u_res.x / u_res.y, -0.1));
-  color += u_primary * 0.10 * smoothstep(0.72, 0.0, g1);
+  if (u_glow > 0.5) {
+    float g1 = distance(p, vec2(0.18 * u_res.x / u_res.y, -0.1));
+    color += u_primary * 0.10 * smoothstep(0.72, 0.0, g1);
 
-  float g2 = distance(p, vec2(0.92 * u_res.x / u_res.y, 0.04));
-  color += u_accent * 0.07 * smoothstep(0.62, 0.0, g2);
+    float g2 = distance(p, vec2(0.92 * u_res.x / u_res.y, 0.04));
+    color += u_accent * 0.07 * smoothstep(0.62, 0.0, g2);
+  }
 
   if (u_gridOn > 0.5) {
     vec2 coord = gl_FragCoord.xy / u_gridStep;
@@ -134,6 +137,7 @@ export function createBackgroundShader(canvas: HTMLCanvasElement): BackgroundSha
     gridOn: uniform('u_gridOn'),
     scan: uniform('u_scan'),
     dark: uniform('u_dark'),
+    glow: uniform('u_glow'),
   };
 
   gl.useProgram(program);
@@ -159,6 +163,7 @@ export function createBackgroundShader(canvas: HTMLCanvasElement): BackgroundSha
       gl.uniform1f(locations.gridOn, surface.appGridImage !== 'none' ? 1 : 0);
       gl.uniform1f(locations.scan, pack === 'pixel' || pack === 'nes' ? 1 : 0);
       gl.uniform1f(locations.dark, mode === 'dark' ? 1 : 0);
+      gl.uniform1f(locations.glow, surface.appBackdrop === 'plain' ? 0 : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     dispose() {

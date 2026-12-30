@@ -1,0 +1,1060 @@
+/*
+ * 主题包级产品适配：控制台、服务器桌面与业务页面的平台化表达。
+ * 所有选择器都挂在 .lg-scope[data-lg-pack] 下，避免改变 claude / nes 的既有观感。
+ */
+
+/* ============================================================
+ * 默认深 / 浅：克制的开发者控制台
+ * ============================================================ */
+.lg-scope[data-lg-pack='default'] .console-eyebrow {
+  display: none;
+}
+
+.lg-scope[data-lg-pack='default'] .console-head__meta h1 {
+  font-size: var(--lg-fs-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.lg-scope[data-lg-pack='default'] .console-side {
+  background: color-mix(in srgb, var(--lg-bg-soft) 78%, transparent);
+}
+
+.lg-scope[data-lg-pack='default'] .console-nav__item {
+  min-height: var(--lg-nav-h);
+  border-radius: var(--lg-radius-sm);
+}
+
+.lg-scope[data-lg-pack='default'] .console-nav__item.is-active {
+  border-color: transparent;
+  background: var(--lg-primary-soft);
+}
+
+.lg-scope[data-lg-pack='default'] .console-action {
+  border-color: transparent;
+  background: transparent;
+}
+
+.lg-scope[data-lg-pack='default'] .console-action:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--lg-hover);
+}
+
+.lg-scope[data-lg-pack='default'] .overview-toolbar {
+  border-radius: var(--lg-radius-md);
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack='default'] .server-card {
+  border-radius: var(--lg-radius-lg);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
+  transition:
+    border-color var(--lg-dur-fast) var(--lg-ease),
+    background-color var(--lg-dur-fast) var(--lg-ease),
+    box-shadow var(--lg-dur-fast) var(--lg-ease);
+}
+
+.lg-scope[data-lg-pack='default'] .server-card:hover {
+  border-color: var(--lg-border-strong);
+  background: color-mix(in srgb, var(--lg-surface) 96%, var(--lg-text) 4%);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
+  transform: none;
+}
+
+.lg-scope[data-lg-pack='default'] .server-card__group {
+  border: 1px solid var(--lg-border);
+  border-radius: 4px;
+  background: var(--lg-surface2);
+  padding: 1px 6px;
+}
+
+.lg-scope[data-lg-pack='default'] .server-card__address {
+  border-radius: var(--lg-radius-sm);
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='default'] .metric {
+  border-radius: var(--lg-radius-sm);
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='default'] .lg-pill {
+  font-weight: 500;
+}
+
+/* ============================================================
+ * WIN11：Fluent 2 / WinUI 3
+ * ============================================================ */
+.lg-scope[data-lg-pack='win11'] .console-eyebrow {
+  display: none;
+}
+
+.lg-scope[data-lg-pack='win11'] .console-app {
+  background-color: var(--lg-bg);
+}
+
+.lg-scope[data-lg-pack='win11'] .console-side {
+  gap: 22px;
+  padding: var(--lg-space-20) var(--lg-space-16);
+  border-right-color: var(--lg-border);
+  background: var(--lg-sidebar-bg);
+  backdrop-filter: blur(var(--lg-panel-blur)) saturate(var(--lg-panel-saturate));
+}
+
+.lg-scope[data-lg-pack='win11'] .console-brand__text strong {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.lg-scope[data-lg-pack='win11'] .console-nav__item {
+  min-height: var(--lg-nav-h);
+  padding: 0 10px;
+  border-radius: 4px;
+  font-size: var(--lg-fs-body);
+}
+
+.lg-scope[data-lg-pack='win11'] .console-nav__item.is-active {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--lg-text) 5%, transparent);
+  color: var(--lg-text);
+  font-weight: 600;
+}
+
+.lg-scope[data-lg-pack='win11'] .console-nav__item.is-active::before {
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--lg-primary);
+}
+
+.lg-scope[data-lg-pack='win11'] .console-nav__item.is-active .lg-icon {
+  color: var(--lg-text);
+}
+
+.lg-scope[data-lg-pack='win11'] .console-nav__badge {
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-weight: 600;
+}
+
+.lg-scope[data-lg-pack='win11'] .console-workspace {
+  border-radius: 4px;
+  border-color: var(--lg-border);
+  background: color-mix(in srgb, var(--lg-surface) 68%, transparent);
+  backdrop-filter: blur(20px) saturate(120%);
+}
+
+.lg-scope[data-lg-pack='win11'] .console-action {
+  width: var(--lg-icon-btn);
+  height: var(--lg-icon-btn);
+  border-color: transparent;
+  border-radius: 4px;
+  background: transparent;
+}
+
+.lg-scope[data-lg-pack='win11'] .console-action:not(:disabled):hover {
+  border-color: transparent;
+  background: var(--lg-hover);
+}
+
+.lg-scope[data-lg-pack='win11'] .console-head {
+  padding-top: 20px;
+}
+
+.lg-scope[data-lg-pack='win11'] .console-head__meta h1 {
+  font-family: var(--lg-font-display);
+  font-size: var(--lg-fs-display);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.22;
+}
+
+.lg-scope[data-lg-pack='win11'] .console-head__meta p {
+  margin-top: 4px;
+  color: var(--lg-text-secondary);
+  font-size: var(--lg-fs-body);
+}
+
+.lg-scope[data-lg-pack='win11'] .console-body {
+  padding-top: 16px;
+}
+
+.lg-scope[data-lg-pack='win11'] .overview {
+  gap: 14px;
+}
+
+.lg-scope[data-lg-pack='win11'] .overview-toolbar {
+  border-radius: 8px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface);
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack='win11'] .overview-segment {
+  gap: 2px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+.lg-scope[data-lg-pack='win11'] .overview-segment button {
+  height: var(--lg-control-h);
+  padding: 0 10px;
+  border-radius: 0;
+  font-size: var(--lg-fs-sm);
+}
+
+.lg-scope[data-lg-pack='win11'] .overview-segment button.is-active {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: inset 0 -2px 0 var(--lg-primary);
+  color: var(--lg-text);
+  font-weight: 600;
+}
+
+.lg-scope[data-lg-pack='win11'] .overview-segment button.is-active span {
+  color: var(--lg-primary);
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card {
+  gap: 12px;
+  padding: 16px;
+  border-radius: 8px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface);
+  box-shadow: none;
+  transition:
+    background-color 100ms var(--lg-ease),
+    border-color 100ms var(--lg-ease);
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card:hover {
+  border-color: var(--lg-border-strong);
+  background: color-mix(in srgb, var(--lg-surface) 95%, var(--lg-text) 5%);
+  box-shadow: none;
+  transform: none;
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card[data-status='error'] {
+  border-color: color-mix(in srgb, var(--lg-danger) 42%, var(--lg-border));
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card[data-status='warning'] {
+  border-color: color-mix(in srgb, var(--lg-warning) 38%, var(--lg-border));
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card__group {
+  border: 1px solid var(--lg-border);
+  border-radius: 4px;
+  background: var(--lg-surface2);
+  color: var(--lg-text-muted);
+  padding: 1px 6px;
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card__title h3 {
+  margin-top: 6px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card__icon {
+  border-radius: 4px;
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card__address {
+  min-height: var(--lg-control-h);
+  border-radius: 4px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card__metrics {
+  gap: 8px;
+}
+
+.lg-scope[data-lg-pack='win11'] .server-card .metric {
+  padding: 10px 12px;
+  border-radius: 4px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='win11'] .overview-card.is-dragover {
+  border-radius: 8px;
+}
+
+.lg-scope[data-lg-pack='win11'] .overview-empty {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lg-surface) 72%, transparent);
+}
+
+.lg-scope[data-lg-pack='win11'] .settings-card__icon {
+  border-radius: 4px;
+}
+
+.lg-scope[data-lg-pack='win11'] .lgapp--side .lgapp-nav {
+  background: color-mix(in srgb, var(--lg-bg) 88%, transparent);
+  backdrop-filter: blur(30px) saturate(140%);
+}
+
+.lg-scope[data-lg-pack='win11'] .lgapp-nav button {
+  border-radius: 4px;
+}
+
+.lg-scope[data-lg-pack='win11'] .lgapp-nav button.is-active {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--lg-text) 5%, transparent);
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack='win11'] .lgapp-hero {
+  border-radius: 8px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='win11'] .lgapp-hero__avatar {
+  border-radius: 4px;
+}
+
+.lg-scope[data-lg-pack='win11'] :is(.lgapp-spec, .lgapp-info, .lgapp-kpi, .lgapp-drive, .lgapp-metric, .lgapp-note) {
+  border-radius: 4px;
+}
+
+/* WIN11 桌面外壳 */
+.lg-scope[data-lg-pack='win11'] .lgdesk-win {
+  border-color: var(--lg-border);
+  background: var(--lg-window-bg);
+  box-shadow: var(--lg-shadow-window);
+  backdrop-filter: blur(30px) saturate(140%);
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdesk-win.is-active {
+  border-color: var(--lg-border-strong);
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdesk-win__bar {
+  height: var(--lg-chrome-window-bar-height, 32px);
+  padding: 0 0 0 10px;
+  border-bottom: 1px solid var(--lg-border);
+  background: transparent;
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdesk-win__title {
+  font-size: var(--lg-fs-sm);
+  font-weight: 500;
+  gap: 6px;
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdesk-win__title span {
+  font-size: 11.5px;
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdesk-win__ctrl {
+  width: 46px;
+  height: 32px;
+  border-radius: 0;
+  color: var(--lg-text-secondary);
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdesk-win__ctrl:hover {
+  background: var(--lg-hover);
+  color: var(--lg-text);
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdesk-win__ctrl.is-close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdesk-win__grip {
+  display: none;
+}
+
+.lg-scope[data-lg-pack='win11'] .desk-taskbar {
+  background: var(--lg-dock-bg);
+  backdrop-filter: blur(var(--lg-panel-blur)) saturate(var(--lg-panel-saturate));
+}
+
+.lg-scope[data-lg-pack='win11'] .serverdesk.is-dock-floating .desk-taskbar {
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--lg-border);
+  border-radius: 8px;
+  background: var(--lg-dock-bg);
+  box-shadow: var(--lg-shadow-overlay);
+  backdrop-filter: blur(var(--lg-panel-blur)) saturate(var(--lg-panel-saturate));
+}
+
+.lg-scope[data-lg-pack='win11'] .desk-taskbar__search {
+  height: 32px;
+  border-radius: 4px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='win11'] .desk-taskbar__app {
+  border-radius: 4px;
+}
+
+.lg-scope[data-lg-pack='win11'] .desk-taskbar__start {
+  border-radius: 4px;
+}
+
+.lg-scope[data-lg-pack='win11'] .app-icon {
+  border-radius: 22% !important;
+}
+
+.lg-scope[data-lg-pack='win11'] .app-icon--b {
+  border-color: transparent;
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+/* WIN11 业务容器 */
+.lg-scope[data-lg-pack='win11'] .lgdocker-modal__panel {
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-shadow-overlay);
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdocker-btn {
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdocker-btn.is-primary {
+  border-color: transparent;
+  background: var(--lg-primary);
+  color: var(--lg-on-primary);
+}
+
+.lg-scope[data-lg-pack='win11'] .lgdocker-btn.is-primary:hover:not(:disabled) {
+  background: var(--lg-primary-hover);
+  color: var(--lg-on-primary);
+}
+
+/* ============================================================
+ * macOS：Aqua / HIG
+ * ============================================================ */
+.lg-scope[data-lg-pack='macos'] .console-eyebrow {
+  display: none;
+}
+
+.lg-scope[data-lg-pack='macos'] .console-app {
+  background-color: var(--lg-bg);
+}
+
+.lg-scope[data-lg-pack='macos'] .console-side {
+  gap: 22px;
+  padding: var(--lg-space-20) var(--lg-space-14);
+  border-right-color: color-mix(in srgb, var(--lg-border-strong) 64%, transparent);
+  background: var(--lg-sidebar-bg);
+  backdrop-filter: blur(var(--lg-panel-blur)) saturate(var(--lg-panel-saturate));
+}
+
+.lg-scope[data-lg-pack='macos'] .console-brand__text strong {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.lg-scope[data-lg-pack='macos'] .console-nav__item {
+  min-height: var(--lg-nav-h);
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: var(--lg-fs-body);
+}
+
+.lg-scope[data-lg-pack='macos'] .console-nav__item.is-active {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--lg-text) 7%, transparent);
+  color: var(--lg-text);
+  font-weight: 600;
+}
+
+.lg-scope[data-lg-pack='macos'][data-lg-mode='dark'] .console-nav__item.is-active {
+  background: color-mix(in srgb, var(--lg-text) 11%, transparent);
+}
+
+.lg-scope[data-lg-pack='macos'] .console-nav__item.is-active::before {
+  display: none;
+}
+
+.lg-scope[data-lg-pack='macos'] .console-nav__item.is-active .lg-icon {
+  color: var(--lg-text);
+}
+
+.lg-scope[data-lg-pack='macos'] .console-nav__badge {
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-weight: 600;
+}
+
+.lg-scope[data-lg-pack='macos'] .console-workspace {
+  border-radius: 10px;
+  border-color: var(--lg-border);
+  background: color-mix(in srgb, var(--lg-surface) 74%, transparent);
+  box-shadow: var(--lg-shadow-sm);
+}
+
+.lg-scope[data-lg-pack='macos'] .console-action {
+  width: var(--lg-icon-btn);
+  height: var(--lg-icon-btn);
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack='macos'] .console-action:not(:disabled):hover {
+  border-color: transparent;
+  background: var(--lg-hover);
+}
+
+.lg-scope[data-lg-pack='macos'] .console-head {
+  padding-top: 20px;
+}
+
+.lg-scope[data-lg-pack='macos'] .console-head__meta h1 {
+  font-family: var(--lg-font-display);
+  font-size: var(--lg-fs-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.lg-scope[data-lg-pack='macos'] .console-head__meta p {
+  margin-top: 4px;
+  color: var(--lg-text-secondary);
+  font-size: var(--lg-fs-body);
+}
+
+.lg-scope[data-lg-pack='macos'] .console-body {
+  padding-top: 16px;
+}
+
+.lg-scope[data-lg-pack='macos'] .overview {
+  gap: 14px;
+}
+
+.lg-scope[data-lg-pack='macos'] .overview-toolbar {
+  border-radius: 10px;
+  border-color: var(--lg-border);
+  background: color-mix(in srgb, var(--lg-surface) 76%, transparent);
+  box-shadow: none;
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+.lg-scope[data-lg-pack='macos'] .overview-segment {
+  border-radius: 7px;
+  border-color: var(--lg-border);
+  background: color-mix(in srgb, var(--lg-bg-soft) 82%, transparent);
+}
+
+.lg-scope[data-lg-pack='macos'] .overview-segment button {
+  border-radius: 5px;
+}
+
+.lg-scope[data-lg-pack='macos'] .overview-segment button.is-active {
+  border-color: color-mix(in srgb, var(--lg-border-strong) 60%, transparent);
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.12);
+  font-weight: 600;
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card {
+  gap: 12px;
+  padding: 18px;
+  border-radius: 10px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface);
+  box-shadow: none;
+  transition:
+    border-color 140ms var(--lg-ease),
+    background-color 140ms var(--lg-ease);
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card:hover {
+  border-color: color-mix(in srgb, var(--lg-border-strong) 72%, transparent);
+  background: var(--lg-surface);
+  box-shadow: none;
+  transform: none;
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card[data-status='error'] {
+  border-color: color-mix(in srgb, var(--lg-danger) 34%, var(--lg-border));
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card[data-status='warning'] {
+  border-color: color-mix(in srgb, var(--lg-warning) 34%, var(--lg-border));
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card__group {
+  border: 0;
+  border-radius: 5px;
+  background: var(--lg-hover);
+  color: var(--lg-text-muted);
+  padding: 2px 7px;
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card__title h3 {
+  margin-top: 6px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card__icon {
+  border-radius: 6px;
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card__address {
+  min-height: var(--lg-control-h);
+  border-radius: 6px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card__metrics {
+  gap: 8px;
+}
+
+.lg-scope[data-lg-pack='macos'] .server-card .metric {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='macos'] .overview-card.is-dragover {
+  border-radius: 10px;
+}
+
+.lg-scope[data-lg-pack='macos'] .overview-empty {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--lg-surface) 72%, transparent);
+}
+
+.lg-scope[data-lg-pack='macos'] .settings-card__icon {
+  border-radius: 7px;
+}
+
+/* macOS 系统应用 */
+.lg-scope[data-lg-pack='macos'] .lgapp--side .lgapp-nav {
+  background: var(--lg-sidebar-bg);
+  backdrop-filter: blur(var(--lg-panel-blur)) saturate(var(--lg-panel-saturate));
+  border-right-color: color-mix(in srgb, var(--lg-border-strong) 64%, transparent);
+}
+
+.lg-scope[data-lg-pack='macos'] .lgapp-nav button {
+  border-radius: 6px;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgapp-nav button.is-active {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--lg-text) 8%, transparent);
+  box-shadow: none;
+  color: var(--lg-text);
+  font-weight: 600;
+}
+
+.lg-scope[data-lg-pack='macos'][data-lg-mode='dark'] .lgapp-nav button.is-active {
+  background: color-mix(in srgb, var(--lg-text) 12%, transparent);
+}
+
+.lg-scope[data-lg-pack='macos'] .lgapp-hero {
+  border-radius: 10px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface);
+}
+
+.lg-scope[data-lg-pack='macos'] .lgapp-hero__avatar {
+  border-radius: 9px;
+  border-color: color-mix(in srgb, var(--lg-primary) 24%, var(--lg-border));
+}
+
+.lg-scope[data-lg-pack='macos'] .lgapp-section > h3 {
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+.lg-scope[data-lg-pack='macos'] :is(.lgapp-spec, .lgapp-info, .lgapp-kpi, .lgapp-drive, .lgapp-metric, .lgapp-note) {
+  border-radius: 8px;
+  border-color: var(--lg-border);
+  background: var(--lg-surface2);
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgapp-table {
+  border-radius: 8px;
+  border-color: var(--lg-border);
+}
+
+/* macOS 桌面外壳 */
+.lg-scope[data-lg-pack='macos'] .desk-menubar {
+  border-bottom: 1px solid color-mix(in srgb, var(--lg-border-strong) 45%, transparent);
+  background: var(--lg-menubar-bg);
+  backdrop-filter: blur(30px) saturate(180%);
+}
+
+.lg-scope[data-lg-pack='macos'] .desk-menubar__trigger {
+  border-radius: 4px;
+}
+
+.lg-scope[data-lg-pack='macos'] .desk-menubar__menu {
+  border-color: color-mix(in srgb, var(--lg-border-strong) 55%, transparent);
+  border-radius: 8px;
+  background: var(--lg-popover-bg);
+  box-shadow: var(--lg-shadow-overlay);
+  backdrop-filter: blur(30px) saturate(180%);
+}
+
+.lg-scope[data-lg-pack='macos'] .desk-menubar__menu button:hover:not(:disabled) {
+  background: var(--lg-primary);
+  color: var(--lg-on-primary);
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win {
+  border: 1px solid color-mix(in srgb, var(--lg-border-strong) 70%, transparent);
+  background: var(--lg-window-bg);
+  box-shadow: var(--lg-shadow-window);
+  backdrop-filter: blur(30px) saturate(180%);
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win.is-active {
+  border-color: color-mix(in srgb, var(--lg-border-strong) 78%, transparent);
+}
+
+.lg-scope[data-lg-pack='macos'][data-lg-mode='dark'] .lgdesk-win {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win__bar.is-macos-controls {
+  position: relative;
+  justify-content: center;
+  height: var(--lg-chrome-window-bar-height, 40px);
+  padding: 0 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--lg-border-strong) 55%, transparent);
+  background: transparent;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win__bar.is-macos-controls .lgdesk-win__traffic {
+  position: absolute;
+  left: 12px;
+  gap: 8px;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win__bar.is-macos-controls .lgdesk-win__icon {
+  display: none;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win__bar.is-macos-controls .lgdesk-win__title {
+  flex: 0 1 auto;
+  justify-content: center;
+  max-width: 62%;
+  font-size: var(--lg-fs-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win__bar.is-macos-controls .lgdesk-win__title span {
+  display: none;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdesk-win__grip {
+  display: none;
+}
+
+.lg-scope[data-lg-pack='macos'] .serverdesk.is-macos-dock .desk-taskbar {
+  border-color: color-mix(in srgb, var(--lg-border-strong) 58%, transparent);
+  background: var(--lg-dock-bg);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(30px) saturate(180%);
+}
+
+.lg-scope[data-lg-pack='macos'] .desk-taskbar__app::after,
+.lg-scope[data-lg-pack='macos'] .desk-taskbar__app.is-active::after,
+.lg-scope[data-lg-pack='macos'] .desk-taskbar__app.is-open::after {
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+
+.lg-scope[data-lg-pack='macos'] .desk-taskbar__app.is-active::after {
+  width: 4px;
+}
+
+.lg-scope[data-lg-pack='macos'] .app-icon {
+  border-radius: 23% !important;
+}
+
+.lg-scope[data-lg-pack='macos'] .app-icon--b {
+  border-color: transparent;
+  box-shadow:
+    0 5px 12px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -8px 12px rgba(0, 0, 0, 0.08);
+}
+
+/* macOS 业务容器 */
+.lg-scope[data-lg-pack='macos'] .lgdocker-modal__panel {
+  border-color: color-mix(in srgb, var(--lg-border-strong) 70%, transparent);
+  box-shadow: var(--lg-shadow-overlay);
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdocker-btn {
+  border-radius: 6px;
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdocker-btn.is-primary {
+  border-color: transparent;
+  background: var(--lg-primary);
+  color: var(--lg-on-primary);
+}
+
+.lg-scope[data-lg-pack='macos'] .lgdocker-btn.is-primary:hover:not(:disabled) {
+  background: var(--lg-primary-hover);
+  color: var(--lg-on-primary);
+}
+
+/* ============================================================
+ * 科技：精密仪器 HUD
+ * ============================================================ */
+.lg-scope[data-lg-pack='tech'] .console-eyebrow {
+  display: none;
+}
+
+.lg-scope[data-lg-pack='tech'] .console-head__meta h1 {
+  font-size: var(--lg-fs-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.lg-scope[data-lg-pack='tech'] .console-side {
+  background: color-mix(in srgb, var(--lg-bg) 92%, transparent);
+  backdrop-filter: blur(var(--lg-panel-blur)) saturate(var(--lg-panel-saturate));
+}
+
+.lg-scope[data-lg-pack='tech'] .console-nav__item {
+  min-height: var(--lg-nav-h);
+  border-radius: 2px;
+}
+
+.lg-scope[data-lg-pack='tech'] .console-nav__item.is-active {
+  border-color: var(--lg-border);
+  background: var(--lg-primary-soft);
+}
+
+.lg-scope[data-lg-pack='tech'] .console-nav__item.is-active::before {
+  width: 2px;
+  top: 6px;
+  bottom: 6px;
+}
+
+.lg-scope[data-lg-pack='tech'] .console-action {
+  border-radius: 2px;
+  background: transparent;
+}
+
+.lg-scope[data-lg-pack='tech'] .overview-toolbar {
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack='tech'] .server-card {
+  border-radius: 6px;
+  box-shadow: none;
+  transition:
+    border-color 120ms var(--lg-ease),
+    background-color 120ms var(--lg-ease);
+}
+
+.lg-scope[data-lg-pack='tech'] .server-card:hover {
+  border-color: var(--lg-border-strong);
+  background: color-mix(in srgb, var(--lg-surface) 96%, var(--lg-primary) 4%);
+  box-shadow: none;
+  transform: none;
+}
+
+.lg-scope[data-lg-pack='tech'] .server-card__group {
+  border-radius: 2px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface2);
+  color: var(--lg-text-muted);
+  padding: 1px 6px;
+}
+
+.lg-scope[data-lg-pack='tech'] .server-card__address {
+  border-radius: 2px;
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='tech'] .server-card .metric {
+  border-radius: 2px;
+  background: var(--lg-surface2);
+}
+
+.lg-scope[data-lg-pack='tech'] .lgdocker-btn {
+  border-radius: 2px;
+}
+
+.lg-scope[data-lg-pack='tech'] .lgdocker-btn.is-primary {
+  border-color: var(--lg-primary);
+  background: var(--lg-primary-soft);
+  color: var(--lg-primary);
+}
+
+.lg-scope[data-lg-pack='tech'] .lgdocker-modal__panel {
+  border-radius: 6px;
+}
+
+.lg-scope[data-lg-pack='tech'] .lgdesk-win {
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-shadow-window);
+}
+
+/* ============================================================
+ * 精细对齐：WIN11 / macOS / 默认 的设置页签、顶栏与任务栏
+ * ============================================================ */
+.lg-scope[data-lg-pack='default'] .settings-tabs {
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--lg-bg-soft);
+}
+
+.lg-scope[data-lg-pack='default'] .settings-tabs button {
+  border-radius: 6px;
+}
+
+.lg-scope[data-lg-pack='default'] .settings-tabs button.is-active {
+  background: var(--lg-surface);
+  color: var(--lg-text);
+  box-shadow: var(--lg-shadow-sm);
+}
+
+.lg-scope[data-lg-pack='default'] .console-attention {
+  border-color: var(--lg-border);
+  border-radius: 6px;
+}
+
+.lg-scope[data-lg-pack='win11'] .console-topbar {
+  border-bottom-color: var(--lg-border);
+  background: var(--lg-toolbar-bg);
+  backdrop-filter: blur(var(--lg-panel-blur)) saturate(var(--lg-panel-saturate));
+}
+
+.lg-scope[data-lg-pack='win11'] .console-attention {
+  border-color: transparent;
+  border-radius: 4px;
+}
+
+.lg-scope[data-lg-pack='win11'] .settings-tabs {
+  gap: 2px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+.lg-scope[data-lg-pack='win11'] .settings-tabs button {
+  border-radius: 0;
+  padding: 0 10px;
+}
+
+.lg-scope[data-lg-pack='win11'] .settings-tabs button.is-active {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 var(--lg-primary);
+  color: var(--lg-text);
+}
+
+.lg-scope[data-lg-pack='win11'] .settings-tabs button.is-active .lg-icon {
+  color: var(--lg-primary);
+}
+
+.lg-scope[data-lg-pack='win11'] .conn-bar {
+  border-color: var(--lg-border);
+  border-radius: 8px;
+  background: var(--lg-toolbar-bg);
+  box-shadow: var(--lg-shadow-overlay);
+  backdrop-filter: blur(var(--lg-panel-blur)) saturate(var(--lg-panel-saturate));
+}
+
+.lg-scope[data-lg-pack='win11'] .conn-bar__mode {
+  border-radius: 4px;
+}
+
+.lg-scope[data-lg-pack='win11'] .conn-bar :is(.conn-bar__power, .conn-bar__sudo, .conn-bar__fullscreen) {
+  border-radius: 4px;
+}
+
+@media (min-width: 960px) {
+  .lg-scope[data-lg-pack='win11'] .serverdesk:not(.is-dock-floating) .desk-taskbar {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 14px;
+  }
+
+  .lg-scope[data-lg-pack='win11'] .serverdesk:not(.is-dock-floating) .desk-taskbar__left,
+  .lg-scope[data-lg-pack='win11'] .serverdesk:not(.is-dock-floating) .desk-taskbar__center {
+    flex: 0 0 auto;
+    justify-content: center;
+  }
+
+  .lg-scope[data-lg-pack='win11'] .serverdesk:not(.is-dock-floating) .desk-taskbar__right {
+    position: absolute;
+    top: 0;
+    right: 14px;
+    bottom: 0;
+  }
+}
+
+.lg-scope[data-lg-pack='macos'] .console-topbar {
+  border-bottom-color: color-mix(in srgb, var(--lg-border-strong) 55%, transparent);
+  background: var(--lg-toolbar-bg);
+  backdrop-filter: blur(var(--lg-panel-blur)) saturate(var(--lg-panel-saturate));
+}
+
+.lg-scope[data-lg-pack='macos'] .console-attention {
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--lg-warning-soft);
+}
+
+.lg-scope[data-lg-pack='macos'] .settings-tabs {
+  gap: 2px;
+  padding: 2px;
+  border-color: var(--lg-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lg-bg-soft) 84%, transparent);
+}
+
+.lg-scope[data-lg-pack='macos'] .settings-tabs button {
+  border-radius: 6px;
+}
+
+.lg-scope[data-lg-pack='macos'] .settings-tabs button.is-active {
+  background: var(--lg-surface);
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.14);
+  color: var(--lg-text);
+}
+
+/* ============================================================
+ * 像素：标题与导航统一到 16-bit 像素字，正文保留无衬线保证可读
+ * ============================================================ */
+.lg-scope[data-lg-pack='pixel'] :is(.server-card__title h3, .console-nav__item, .lgapp-section > h3, .settings-card__title h2) {
+  font-family: var(--lg-font-display);
+  letter-spacing: 0;
+}
+
+.lg-scope[data-lg-pack='pixel'] .lg-pill {
+  border-radius: 0;
+  letter-spacing: 0.02em;
+}
+
+.lg-scope[data-lg-pack='pixel'] .server-card {
+  transition: none;
+}

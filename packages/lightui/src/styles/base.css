@@ -1,4 +1,22 @@
 @font-face {
+  font-family: "LG Inter";
+  src: url("../assets/fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "LG Inter";
+  src: url("../assets/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
   font-family: "LG Pixel";
   src: url("../assets/fonts/lg-pixel-12px-subset.woff2") format("woff2");
   font-weight: 400;
@@ -9,28 +27,32 @@
 .lg-scope {
   color: var(--lg-text);
   font-family: var(--lg-font-sans);
+  line-height: var(--lg-leading-body, 1.5);
   background-color: var(--lg-bg);
 }
 
 /* ---------- 密度与排版 ----------
-   全站一套读数区间：标签 11.5 / 辅助 12.5 / 正文 13.5 / 卡片标题 16.5 / 页题 30。
-   控制台、Docker、终端、文件管理都从这里取值，避免某个窗口单独缩小一档；
-   主题只换颜色与圆角，不换字号。 */
+   字号、控件高度与行高由主题包提供；这里的 :root 值只作为未挂主题作用域时的兜底。
+   主题通过内联 CSS 变量覆盖，页面与组件不再各自写死字号。 */
 :root {
   --lg-fs-label: 11.5px;
   --lg-fs-sm: 12.5px;
   --lg-fs-body: 13.5px;
-  --lg-fs-title: 16.5px;
-  --lg-fs-sub: 18.5px;
+  --lg-fs-title: 16px;
+  --lg-fs-sub: 18px;
   --lg-fs-metric: 22px;
-  --lg-fs-display: 30px;
+  --lg-fs-display: 28px;
   --lg-fs-mono: 12px;
+  --lg-leading-body: 1.5;
   --lg-control-h: 32px;
   --lg-control-h-sm: 26px;
+  --lg-control-h-tiny: 24px;
+  --lg-control-h-lg: 38px;
   --lg-icon-btn: 28px;
   --lg-icon-btn-sm: 22px;
-  --lg-row-h: 44px;
-  --lg-nav-h: 36px;
+  --lg-row-h: 42px;
+  --lg-nav-h: 34px;
+  --lg-hover-lift: translateY(-1px);
   /* 间距刻度：4px 基准，保留 2 / 6 / 10 / 14 处理图标、紧凑控件与表单节奏 */
   --lg-space-2: 2px;
   --lg-space-4: 4px;
@@ -113,7 +135,7 @@
   border: var(--lg-border-width) solid var(--lg-border);
   border-radius: var(--lg-radius-lg);
   background-color: var(--lg-surface);
-  box-shadow: var(--lg-shadow-sm);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
   color: var(--lg-text-secondary);
 }
 
@@ -172,8 +194,8 @@
 
 .lg-surface.is-interactive:hover {
   border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lg);
-  transform: translateY(-1px);
+  box-shadow: var(--lg-shadow-overlay, var(--lg-shadow-lg));
+  transform: var(--lg-hover-lift, translateY(-1px));
 }
 
 .lg-surface.is-interactive:active {

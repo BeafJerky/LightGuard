@@ -11,7 +11,7 @@ const SHADER = `struct Params {
   grid: vec4f,
   scan: f32,
   dark: f32,
-  pad0: f32,
+  glow: f32,
   pad1: f32,
 };
 
@@ -30,10 +30,12 @@ fn fs(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let point = vec2f(uv.x * aspect, 1.0 - uv.y);
   var color = p.bg.rgb;
 
-  let g1 = distance(point, vec2f(0.18 * aspect, -0.1));
-  color += p.primary.rgb * 0.10 * smoothstep(0.72, 0.0, g1);
-  let g2 = distance(point, vec2f(0.92 * aspect, 0.04));
-  color += p.accent.rgb * 0.07 * smoothstep(0.62, 0.0, g2);
+  if (p.glow > 0.5) {
+    let g1 = distance(point, vec2f(0.18 * aspect, -0.1));
+    color += p.primary.rgb * 0.10 * smoothstep(0.72, 0.0, g1);
+    let g2 = distance(point, vec2f(0.92 * aspect, 0.04));
+    color += p.accent.rgb * 0.07 * smoothstep(0.62, 0.0, g2);
+  }
 
   if (p.gridOn > 0.5) {
     let coord = position.xy / p.gridStep;
@@ -181,6 +183,7 @@ export async function createBackgroundShaderWebgpu(
     data.set([...grid, 1], 16);
     data[20] = theme.pack === 'pixel' || theme.pack === 'nes' ? 1 : 0;
     data[21] = theme.mode === 'dark' ? 1 : 0;
+    data[22] = theme.surface.appBackdrop === 'plain' ? 0 : 1;
     device.queue.writeBuffer(buffer, 0, data);
     const encoder = device.createCommandEncoder() as unknown as {
       beginRenderPass: (input: unknown) => {

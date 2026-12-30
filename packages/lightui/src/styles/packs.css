@@ -1,0 +1,215 @@
+/*
+ * 包级组件适配：主题包不只是换色，也决定控件形态、层次、材质和排版。
+ * 这里处理 LightUI / Naive UI 的公共组件；产品页面级适配在 desktop 的 themes.css。
+ */
+
+/* ---------- 通用：默认 / 科技 / WIN11 / macOS 不再让卡片悬浮抬升 ---------- */
+:is([data-lg-pack="default"], [data-lg-pack="tech"], [data-lg-pack="win11"], [data-lg-pack="macos"]) {
+  --lg-hover-lift: none;
+}
+
+:is([data-lg-pack="default"], [data-lg-pack="tech"], [data-lg-pack="win11"], [data-lg-pack="macos"]) .lg-surface.is-interactive:hover {
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
+}
+
+:is([data-lg-pack="default"], [data-lg-pack="tech"], [data-lg-pack="win11"], [data-lg-pack="macos"]) .lg-pill {
+  border-color: transparent;
+}
+
+/* ---------- 默认深 / 浅：克制的开发者工具控件 ---------- */
+[data-lg-pack="default"] .n-button {
+  font-weight: 500;
+}
+
+[data-lg-pack="default"] .n-button--primary-type {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12) inset;
+}
+
+[data-lg-pack="default"] .lg-pill {
+  font-weight: 500;
+}
+
+/* ---------- WIN11：Fluent 2 / WinUI 3 ---------- */
+.lg-scope[data-lg-pack="win11"] {
+  -webkit-font-smoothing: antialiased;
+}
+
+.lg-scope[data-lg-pack="win11"] .n-button {
+  border-radius: 4px !important;
+  font-weight: 500;
+  box-shadow: none !important;
+  transition:
+    background-color 100ms cubic-bezier(0.1, 0.9, 0.2, 1),
+    border-color 100ms cubic-bezier(0.1, 0.9, 0.2, 1),
+    color 100ms cubic-bezier(0.1, 0.9, 0.2, 1);
+}
+
+.lg-scope[data-lg-pack="win11"] .n-button--primary-type {
+  border-color: transparent !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+.lg-scope[data-lg-pack="win11"][data-lg-mode="dark"] .n-button--primary-type {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+.lg-scope[data-lg-pack="win11"] :is(.n-input, .n-base-selection-label, .n-base-selection) {
+  border-radius: 4px !important;
+}
+
+.lg-scope[data-lg-pack="win11"] :is(.n-input .n-input__border, .n-input .n-input__state-border) {
+  border-radius: 4px !important;
+}
+
+.lg-scope[data-lg-pack="win11"] .n-card:not(.n-modal):not(.n-dialog) {
+  border-radius: 8px !important;
+  border: 1px solid var(--lg-border) !important;
+  box-shadow: none !important;
+}
+
+.lg-scope[data-lg-pack="win11"] :is(.n-modal.n-card, .n-dialog) {
+  border-radius: 8px !important;
+  border: 1px solid var(--lg-border) !important;
+  box-shadow: var(--lg-shadow-overlay) !important;
+}
+
+.lg-scope[data-lg-pack="win11"] :is(.n-dropdown-menu, .n-popover, .n-base-select-menu) {
+  border-radius: 8px !important;
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-overlay) !important;
+}
+
+.lg-scope[data-lg-pack="win11"] .n-tooltip {
+  border-radius: 4px !important;
+}
+
+.lg-scope[data-lg-pack="win11"] .lg-surface {
+  border-color: var(--lg-border);
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack="win11"] .lg-surface.is-interactive:hover {
+  border-color: var(--lg-border-strong);
+  background-color: color-mix(in srgb, var(--lg-surface) 94%, var(--lg-text) 6%);
+}
+
+.lg-scope[data-lg-pack="win11"] .lg-pill {
+  border-radius: 4px;
+  padding: 0 8px;
+  font-weight: 600;
+}
+
+.lg-scope[data-lg-pack="win11"] .n-tag {
+  border-radius: 4px !important;
+}
+
+/* ---------- macOS：Aqua / HIG ---------- */
+.lg-scope[data-lg-pack="macos"] .n-button {
+  border-radius: 6px !important;
+  font-weight: 500;
+  transition:
+    background-color 140ms cubic-bezier(0.25, 0.1, 0.25, 1),
+    border-color 140ms cubic-bezier(0.25, 0.1, 0.25, 1),
+    color 140ms cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+.lg-scope[data-lg-pack="macos"][data-lg-mode="light"] .n-button:not(.n-button--primary-type) {
+  box-shadow:
+    0 0.5px 1px rgba(0, 0, 0, 0.12),
+    0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+.lg-scope[data-lg-pack="macos"][data-lg-mode="dark"] .n-button:not(.n-button--primary-type) {
+  box-shadow:
+    0 0.5px 1px rgba(0, 0, 0, 0.34),
+    0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+.lg-scope[data-lg-pack="macos"] .n-button--primary-type {
+  border-color: transparent !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 58%);
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.2);
+}
+
+.lg-scope[data-lg-pack="macos"] :is(.n-input, .n-base-selection-label, .n-base-selection) {
+  border-radius: 6px !important;
+}
+
+.lg-scope[data-lg-pack="macos"] :is(.n-input .n-input__border, .n-input .n-input__state-border) {
+  border-radius: 6px !important;
+}
+
+.lg-scope[data-lg-pack="macos"] .n-card:not(.n-modal):not(.n-dialog) {
+  border-radius: 10px !important;
+  border: 1px solid var(--lg-border) !important;
+  box-shadow: none !important;
+}
+
+.lg-scope[data-lg-pack="macos"] :is(.n-modal.n-card, .n-dialog) {
+  border-radius: 10px !important;
+  border: 1px solid color-mix(in srgb, var(--lg-border-strong) 72%, transparent) !important;
+  box-shadow: var(--lg-shadow-overlay) !important;
+  background-color: var(--lg-surface) !important;
+}
+
+.lg-scope[data-lg-pack="macos"] :is(.n-dropdown-menu, .n-popover, .n-base-select-menu) {
+  border-radius: 10px !important;
+  border: 1px solid color-mix(in srgb, var(--lg-border-strong) 64%, transparent);
+  background-color: var(--lg-popover-bg) !important;
+  box-shadow: var(--lg-shadow-overlay) !important;
+  backdrop-filter: blur(30px) saturate(180%);
+}
+
+.lg-scope[data-lg-pack="macos"] .n-tooltip {
+  border-radius: 6px !important;
+}
+
+.lg-scope[data-lg-pack="macos"] .lg-surface {
+  border-color: var(--lg-border);
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack="macos"] .lg-surface.is-interactive:hover {
+  border-color: color-mix(in srgb, var(--lg-border-strong) 70%, transparent);
+  box-shadow: none;
+}
+
+.lg-scope[data-lg-pack="macos"] .lg-pill {
+  border-radius: 6px;
+  padding: 0 8px;
+  font-weight: 500;
+}
+
+.lg-scope[data-lg-pack="macos"] .n-tag {
+  border-radius: 5px !important;
+}
+
+/* ---------- 科技：精密仪器 HUD ---------- */
+.lg-scope[data-lg-pack="tech"] .n-button {
+  border-radius: 4px !important;
+  letter-spacing: 0.01em;
+}
+
+.lg-scope[data-lg-pack="tech"] .lg-surface.is-interactive:hover {
+  border-color: var(--lg-border-strong);
+}
+
+.lg-scope[data-lg-pack="tech"] .lg-pill {
+  border-radius: 2px;
+  letter-spacing: 0.02em;
+}
+
+.lg-scope[data-lg-pack="tech"] .n-tag {
+  border-radius: 2px !important;
+}
+
+/* ---------- 像素：统一像素字与硬边控件 ---------- */
+.lg-scope[data-lg-pack="pixel"] .n-button,
+.lg-scope[data-lg-pack="pixel"] .n-input,
+.lg-scope[data-lg-pack="pixel"] .n-base-selection {
+  box-shadow: none !important;
+}
+
+.lg-scope[data-lg-pack="pixel"] .n-button {
+  box-shadow: var(--lg-shadow-hard) !important;
+}

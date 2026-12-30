@@ -63,8 +63,11 @@ export function drawAppBackground(ctx: CanvasRenderingContext2D, frame: CanvasFr
   ctx.fillStyle = theme.color.bg;
   ctx.fillRect(0, 0, width, height);
 
-  fillGlow(ctx, frame, width * 0.18, -height * 0.1, Math.max(width, height) * 0.72, theme.color.primary, 0.1);
-  fillGlow(ctx, frame, width * 0.92, height * 0.04, Math.max(width, height) * 0.6, theme.color.accent, 0.07);
+  const glow = theme.surface.appBackdrop !== 'plain';
+  if (glow) {
+    fillGlow(ctx, frame, width * 0.18, -height * 0.1, Math.max(width, height) * 0.72, theme.color.primary, 0.1);
+    fillGlow(ctx, frame, width * 0.92, height * 0.04, Math.max(width, height) * 0.6, theme.color.accent, 0.07);
+  }
 
   if (theme.surface.appGridImage !== 'none') {
     drawGrid(ctx, frame);
@@ -84,7 +87,7 @@ export function drawAppBackground(ctx: CanvasRenderingContext2D, frame: CanvasFr
     height * 0.5,
     Math.max(width, height) * 0.78,
   );
-  const edge = theme.mode === 'dark' ? 0.22 : 0.05;
+  const edge = glow ? (theme.mode === 'dark' ? 0.22 : 0.05) : 0;
   vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
   vignette.addColorStop(1, `rgba(0, 0, 0, ${edge})`);
   ctx.fillStyle = vignette;

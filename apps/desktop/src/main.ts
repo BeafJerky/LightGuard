@@ -1,6 +1,7 @@
 import { createApp } from 'vue';
 import '@lightguard/lightui/styles.css';
 import './styles/global.css';
+import './styles/themes.css';
 import App from './App.vue';
 import { startNotificationActions } from './product/alerts/notifications';
 import { bootstrapStore } from './product/store';

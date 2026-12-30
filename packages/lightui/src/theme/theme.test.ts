@@ -145,6 +145,15 @@ describe('theme tokens', () => {
     expect(chromeOf(themes.dark).menuBar).toBe(false);
   });
 
+  it('keeps every monospace stack monospace-only', () => {
+    for (const [_name, theme] of themeEntries) {
+      expect(theme.font.mono).toContain('JetBrains Mono');
+      expect(theme.font.mono).toMatch(/monospace$/);
+      expect(theme.font.mono).not.toContain('LG Inter');
+      expect(theme.font.mono).not.toContain('sans-serif');
+    }
+  });
+
   it('keeps pixel themes square and stepped', () => {
     for (const name of ['pixel', 'nes'] as const) {
       const theme = themes[name];
@@ -211,7 +220,8 @@ describe('toNaiveOverrides', () => {
     expect(overrides.common?.borderColor).toBe(theme.color.border);
     expect(overrides.common?.fontFamily).toBe(theme.font.sans);
     expect(overrides.Button?.colorPrimary).toBe(theme.color.primary);
-    expect(overrides.Input?.borderFocus).toBe(theme.color.primary);
+    expect(overrides.Input?.borderFocus).toBe(`${theme.color.borderWidth} solid ${theme.color.primary}`);
+    expect(overrides.Button?.border).toBe(`${theme.color.borderWidth} solid ${theme.color.borderStrong}`);
     expect(overrides.Switch?.railColorActive).toBe(theme.color.primary);
     expect(overrides.Progress?.fillColor).toBe(theme.color.primary);
     expect(overrides.DataTable?.thColor).toBe(theme.color.surface2);
@@ -223,6 +233,25 @@ describe('toNaiveOverrides', () => {
     expect(overrides.Input?.boxShadowFocus).toBe(
       theme.focusRing ?? `0 0 0 3px ${theme.color.primarySoft}`,
     );
+  });
+
+  it.each(themeEntries)('%s emits complete CSS border shorthands for Naive', (_name, theme) => {
+    const overrides = toNaiveOverrides(theme) as Record<string, any>;
+    const pattern = new RegExp(`^${theme.color.borderWidth} solid `);
+    for (const border of [
+      overrides.Button.border,
+      overrides.Button.borderHover,
+      overrides.Button.borderPrimary,
+      overrides.Input.border,
+      overrides.Input.borderFocus,
+      overrides.Select.peers.InternalSelection.border,
+      overrides.Select.peers.InternalSelection.borderActive,
+      overrides.Tag.border,
+      overrides.Tag.borderPrimary,
+      overrides.Alert.borderInfo,
+    ]) {
+      expect(border).toMatch(pattern);
+    }
   });
 
   it('inverts tooltip surfaces for light and dark modes', () => {

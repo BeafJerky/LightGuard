@@ -4,7 +4,8 @@ const SANS =
   '"Inter", "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif';
 const UI_SANS =
   '"LG Inter", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
-const MONO = '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace';
+const MONO =
+  '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", "Microsoft YaHei UI", "PingFang SC", monospace';
 const PIXEL = '"LG Pixel", "Fusion Pixel 12px", "Zpix", monospace';
 const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", "Noto Serif CJK SC", Georgia, serif';
 
@@ -294,8 +295,8 @@ const claude: ThemeTokens = {
     surface2: '#FBF6EC',
     surface3: '#F4EDE0',
     surfaceGlass: 'rgba(255, 253, 247, 0.86)',
-    border: 'rgba(74, 60, 47, 0.2)',
-    borderStrong: 'rgba(74, 60, 47, 0.6)',
+    border: 'rgba(74, 60, 47, 0.28)',
+    borderStrong: 'rgba(74, 60, 47, 0.58)',
     borderWidth: '1px',
     hover: 'rgba(74, 60, 47, 0.05)',
     pressed: 'rgba(74, 60, 47, 0.09)',
@@ -322,13 +323,14 @@ const claude: ThemeTokens = {
   },
   radius: { sm: '10px', md: '14px', lg: '18px', xl: '20px', full: '999px' },
   shadow: {
-    sm: '0 2px 8px rgba(74, 60, 47, 0.08)',
+    sm: '0 2px 8px rgba(74, 60, 47, 0.10)',
+    card: 'inset 0 1px 0 rgba(255, 253, 247, 0.9), 0 2px 6px rgba(74, 60, 47, 0.10), 0 14px 28px -18px rgba(74, 60, 47, 0.24)',
     lg: '0 24px 48px rgba(74, 60, 47, 0.18)',
     hard: 'none',
     color: 'rgba(74, 60, 47, 0.18)',
   },
-  typography: { ...TYPO_LEGACY },
-  metrics: { ...METRICS_LEGACY },
+  typography: { ...TYPO_DEFAULT },
+  metrics: { ...METRICS_DEFAULT },
   font: { sans: SANS, mono: MONO, display: SERIF },
   motion: smoothMotion,
   surface: {
@@ -591,7 +593,7 @@ const WIN11_SANS =
 const WIN11_DISPLAY =
   '"Segoe UI Variable Display", "Segoe UI", "LG Inter", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif';
 const WIN11_MONO =
-  '"Cascadia Code", "Cascadia Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace';
+  '"Cascadia Code", "Cascadia Mono", "JetBrains Mono", "SFMono-Regular", Consolas, "Microsoft YaHei UI", "PingFang SC", monospace';
 
 const fluentMotion = {
   fast: '100ms',
@@ -784,7 +786,8 @@ const MAC_SANS =
   '"SF Pro Text", "SF Pro Display", -apple-system, "LG Inter", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
 const MAC_DISPLAY =
   '"SF Pro Display", "SF Pro Text", -apple-system, "LG Inter", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
-const MAC_MONO = '"SF Mono", "SFMono-Regular", "LG Inter", Menlo, Consolas, monospace';
+const MAC_MONO =
+  '"SF Mono", "SFMono-Regular", Menlo, Monaco, "JetBrains Mono", "Cascadia Mono", Consolas, "Microsoft YaHei UI", "PingFang SC", monospace';
 const macMotion = {
   fast: '140ms',
   base: '220ms',

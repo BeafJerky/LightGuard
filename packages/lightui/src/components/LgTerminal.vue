@@ -149,9 +149,9 @@ function onBlur() {
   focused.value = false;
 }
 
-onMounted(() => {
+function initTerminal() {
   const theme = scope?.value.theme;
-  if (!host.value || !theme) return;
+  if (!host.value || !theme || terminal) return;
 
   terminal = new Terminal({
     fontFamily: theme.font.mono,
@@ -200,6 +200,23 @@ onMounted(() => {
     observer = new ResizeObserver(() => fitSoon());
     observer.observe(host.value);
   }
+}
+
+async function waitForMonoFont() {
+  if (typeof document === 'undefined' || !document.fonts?.load) return;
+  try {
+    // xterm 在打开时按字体测量单元格宽度；先等随包等宽字体就绪，避免首帧按回退字体错位。
+    await document.fonts.load('13px "JetBrains Mono"');
+  } catch {
+    // 字体加载失败时继续走系统等宽回退。
+  }
+}
+
+onMounted(() => {
+  if (!host.value) return;
+  void waitForMonoFont().then(() => {
+    if (host.value) initTerminal();
+  });
 });
 
 onBeforeUnmount(() => {

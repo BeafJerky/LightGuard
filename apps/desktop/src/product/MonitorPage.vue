@@ -126,7 +126,6 @@ async function refreshAll() {
       </div>
       <div class="monitor-toolbar__actions">
         <LgButton
-          size="small"
           :loading="refreshing"
           :disabled="monitoredServers.length === 0"
           @click="refreshAll()"
@@ -136,7 +135,6 @@ async function refreshAll() {
         </LgButton>
         <LgButton
           v-if="state.servers.length > 0 && monitoredServers.length > 0"
-          size="small"
           type="primary"
           @click="openPicker"
         >
@@ -246,6 +244,7 @@ async function refreshAll() {
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-md);
   background: var(--lg-surface);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
 }
 
 .monitor-summary {

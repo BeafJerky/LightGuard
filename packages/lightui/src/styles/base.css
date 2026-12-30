@@ -17,6 +17,14 @@
 }
 
 @font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/fonts/jetbrains-mono-latin-wght.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
   font-family: "LG Pixel";
   src: url("../assets/fonts/lg-pixel-12px-subset.woff2") format("woff2");
   font-weight: 400;

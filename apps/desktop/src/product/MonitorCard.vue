@@ -117,7 +117,6 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
       <div class="monitor-metric">
         <div class="monitor-metric__head">
           <span>网络</span>
-          <strong>{{ formatRate(server.metrics.down) }} / {{ formatRate(server.metrics.up) }}</strong>
         </div>
         <div class="monitor-metric__net">
           <span><LgIcon name="arrow-down" :size="11" />{{ formatRate(server.metrics.down) }}</span>
@@ -154,9 +153,8 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
         {{ server.lastSync }}
       </span>
       <span class="monitor-card__spacer" />
-      <LgButton size="small" @click="emit('remove', server)">移出监控</LgButton>
+      <LgButton @click="emit('remove', server)">移出监控</LgButton>
       <LgButton
-        size="small"
         type="primary"
         :disabled="!alive"
         :title="alive ? undefined : '连接恢复后可进入桌面'"
@@ -177,7 +175,7 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-lg);
   background: var(--lg-surface);
-  box-shadow: var(--lg-shadow-sm);
+  box-shadow: var(--lg-shadow-card, var(--lg-shadow-sm));
   transition:
     border-color var(--lg-dur-base) var(--lg-ease),
     box-shadow var(--lg-dur-base) var(--lg-ease);
@@ -265,6 +263,9 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-sm);
   background: var(--lg-bg-soft);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--lg-surface) 72%, transparent),
+    0 1px 2px color-mix(in srgb, var(--lg-shadow-color) 35%, transparent);
 }
 
 .monitor-metric__head {
@@ -274,6 +275,10 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
   gap: 8px;
   font-size: var(--lg-fs-label);
   color: var(--lg-text-muted);
+}
+
+.monitor-metric__head span {
+  white-space: nowrap;
 }
 
 .monitor-metric__head strong {
@@ -363,6 +368,13 @@ const level = (value: number, warnAt = 72, dangerAt = 88) =>
   align-items: center;
   gap: 8px;
   margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--lg-border);
+}
+
+.monitor-card__foot :deep(.n-button) {
+  min-width: 96px;
+  font-weight: 600;
 }
 
 .monitor-card__meta {

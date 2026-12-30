@@ -1,12 +1,12 @@
 {
-  "version": "0.25.0",
-  "notes": "# LightGuard v0.25.0\n\n自 v0.24.5 起累计。\n\n## 主要变更\n\n- **撤销桌面插件化，恢复原生应用**：移除插件基座、软件商店、沙箱 iframe 运行时、能力网关、插件 SDK / 打包脚本 / 开发 CLI 与文档；桌面不再显示软件商店图标与插件列表。\n- **桌面应用恢复为原生四应用**：\n  - **系统**：原系统信息 / 磁盘 / 网络三个只读插件与性能监视器 / 进程 / 连接信息合并为原生「系统」应用，左侧 6 分区：概览、性能、进程、磁盘、网络、连接与安全。\n  - **文件**：原生文件与传输中心合并为单一「文件」应用，在窗口内切换「文件 / 传输」视图，传输队列共用；不再有独立「传输」桌面图标。\n  - **容器**：Docker 容器、镜像、Compose、网络、数据卷与镜像仓库恢复为原生应用。\n  - **终端**：多标签 SSH 终端恢复为原生应用。\n\n## 修复与优化（保留并延续）\n\n- 桌面窗口拖拽标题栏、缩放边缘与最大化拖拽还原启用指针捕获，并处理 `lostpointercapture`，修复鼠标快速移动时不跟手。\n- 系统信息：硬件与温度、系统信息、网络摘要合并展示，拉高窗口后纵向铺满不再在底部留下大片空白。\n- 保留 v0.24.1–v0.24.5 的通用改进：更新说明结构化 Markdown 排版与滚动边界、冷启动黑屏修复、顶栏更新图标按状态切换、网速精度 3 位小数与低于 1 MB/s 显示 KB/s、文件搜索/上传对话框滚动边界。\n\n## 验证\n\n- 前端类型检查、生产构建通过；83 个测试文件 / 500 项用例通过；LightUI 5 个文件 / 80 项通过；发布清单工具 5 项通过。\n- Rust 测试 394 项通过（随插件模块移除插件相关测试）。\n- NSIS 安装包已签名构建，生成 `.exe.sig` 与 `.sha256`。\n\n## 重要说明\n\n- Windows x64 NSIS 安装包；更新包已签名，但 Windows 可执行文件仍未做代码签名，SmartScreen 可能提示未知发布者。\n- 从 0.24.x 升级后旧插件目录不再被加载，桌面恢复为原生四应用；旧插件文件与插件数据留在本地数据目录，可手动清理，不影响使用。\n- 重新安装或升级后首次启动仍保留原有服务器配置、凭据、审计与告警数据。\n- 0.13.0 及更早版本不含 updater，需先手动安装一次 0.14.0 或更新版本才能进入自动更新通道。\n- Web 形态为界面预览，不随本 Release 发布。\n\n## 校验\n\n`LightGuard_0.25.0_x64-setup.exe`\nSHA256: `4e8112b83c02e0c939f12d6a95f747370583173514d06ed28aee2e250abe2298`\n\n## 完整变更\n\nhttps://github.com/BeafJerky/LightGuard/compare/v0.24.5...v0.25.0",
-  "pub_date": "2026-12-30T07:32:12.396Z",
+  "version": "0.25.1",
+  "notes": "# LightGuard v0.25.1\n\n自 v0.25.0 起累计。\n\n## 优化\n\n- **设置页分页重组**：拆分为 7 个页签——外观、通用、渲染、安全、通知、数据、关于。\n  - 渲染后端从「通用」独立为「渲染」页；\n  - 原「数据与关于」拆分为「数据」（配置备份与恢复、本地数据与审计、清空本地数据）与「关于」（版本信息、更新与更新源）；\n  - 移除进入数据页自动滚动到关于区块的行为，更新检查/就绪跳转改到「设置 → 关于」。\n- **设置页分栏与卡片布局**：\n  - 默认双栏改为等宽且卡片等高，安全页两张卡不再不对称；\n  - 通用页将采样窗口移入卡片标题标签，左右两卡行数对齐；\n  - 外观页在分别设置时基础主题固定 3 等分铺满作用域宽度，消除右侧空列；\n  - 通知页拆为「通知」与「告警规则」两张全宽卡片；\n  - 数据页左侧备份卡 + 右侧「本地数据与审计」卡（含凭据保护/备份文件说明与底部清空操作）；\n  - 关于页自适应双栏/单栏，窄屏（≤1180px）统一回落单栏。\n\n## 验证\n\n- 前端类型检查、生产构建通过；83 个测试文件 / 500 项用例通过；桌面测试与 LightUI 测试通过。\n- NSIS 安装包已签名构建，生成 `.exe.sig` 与 `.sha256`。\n\n## 重要说明\n\n- Windows x64 NSIS 安装包；更新包已签名，但 Windows 可执行文件仍未做代码签名，SmartScreen 可能提示未知发布者。\n- 桌面应用保持 v0.25.0 的原生四应用结构（系统 / 文件 / 容器 / 终端）。\n\n## 校验\n\n`LightGuard_0.25.1_x64-setup.exe`\nSHA256: `11a786d4c7ce1605168c97784f3e1cdd8cb93d831575e13c112a313e565ee323`\n\n## 完整变更\n\nhttps://github.com/BeafJerky/LightGuard/compare/v0.25.0...v0.25.1",
+  "pub_date": "2026-12-30T09:52:52.989Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUVorSDFkZWthcjBzb2tSUHpDeURUZHFPNDhSTGRCTlZCMkFleDdsUmQ4Z3Y4cVlzRWNJM0hVUUEwOGtYcUJ5T0tZOUNieGU1L3cvZkVDZDFmT2NaT2hpQ1dxVlZacWc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjE1OTMyCWZpbGU6TGlnaHRHdWFyZF8wLjI1LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMjUuMApLaHFXcHJPV0owNllhbjRYR0FqOE1uYWJESmZBdlZQYVZVN2RLOFA3VkJETkhkdnNYMkVMVkFrcTZ5b3lxemVvd3VFLzRkb1F6UXdza0RvMThCZlRCZz09Cg==",
-      "url": "https://gh-proxy.com/https://github.com/BeafJerky/LightGuard/releases/download/v0.25.0/LightGuard_0.25.0_x64-setup.exe",
-      "size": 7596529
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUUVorSDFkZWthcndWeFpkSnZSMTc2Y21TamRaMmZ4b2VtSVoxUzZqZ3JETXZmVVhwL1cxM200VVNtTDVLdTFnQWtDTnJHSmJWaFRCYnNodm1Mb0JVRjc2Y2VwNGtXbXdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjI0MzcyCWZpbGU6TGlnaHRHdWFyZF8wLjI1LjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMjUuMQp6SWh4YnZYa0lzYmtsd0JTVjYrNEE2WHU3R0hBUUVOajBNRHFKaWYxNU53YnVjMitsS01UQVNvZG9UNzJxRGtBaVVROGI4YTF2YTJHdmthalhtNFdBQT09Cg==",
+      "url": "https://gh-proxy.com/https://github.com/BeafJerky/LightGuard/releases/download/v0.25.1/LightGuard_0.25.1_x64-setup.exe",
+      "size": 7599566
     }
   }
 }

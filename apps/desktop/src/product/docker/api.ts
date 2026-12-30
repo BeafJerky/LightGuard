@@ -178,11 +178,6 @@ export interface DockerWriteResult {
   message: string;
 }
 
-export interface SudoStatus {
-  passwordless: boolean;
-  available: boolean;
-}
-
 export interface DockerWriteInput {
   kind: string;
   target: string;
@@ -313,10 +308,8 @@ export interface DockerApi {
   systemExecute(
     serverId: string,
     input: DockerSystemInput,
-    password?: string,
     onLine?: (line: string) => void,
   ): Promise<DockerWriteResult>;
-  sudoStatus(serverId: string): Promise<SudoStatus>;
   openContainerTerminal(input: ContainerTerminalInput): Promise<DockerTerminalHandle>;
 }
 
@@ -445,16 +438,13 @@ export function createTauriDockerApi(): DockerApi {
     writeCancel(serverId) {
       return call('docker_write_cancel', { serverId });
     },
-    async systemExecute(serverId, input, password, onLine) {
+    async systemExecute(serverId, input, onLine) {
       const { Channel } = await import('@tauri-apps/api/core');
       const channel = new Channel<{ line: string }>();
       channel.onmessage = (event) => {
         if (event.line) onLine?.(event.line);
       };
-      return call('docker_system_execute', { serverId, input, password, onEvent: channel });
-    },
-    sudoStatus(serverId) {
-      return call('docker_sudo_status', { serverId });
+      return call('docker_system_execute', { serverId, input, onEvent: channel });
     },
     async openContainerTerminal(input) {
       const { Channel } = await import('@tauri-apps/api/core');
@@ -517,7 +507,6 @@ export function createUnsupportedDockerApi(): DockerApi {
     writeExecute: reject,
     writeCancel: reject,
     systemExecute: reject,
-    sudoStatus: reject,
     openContainerTerminal: reject,
   };
 }

@@ -12,6 +12,7 @@ use russh::client::Handle;
 
 use crate::docker::dto::DockerCapabilities;
 use crate::docker::exec::{self, ExecOptions, ExecOutput};
+use crate::ssh::elevate::Elevation;
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
 
@@ -25,7 +26,7 @@ echo "LG_INFO_EXIT=$?"
 
 pub async fn detect(
     handle: &Handle<ClientHandler>,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<DockerCapabilities, SshError> {
     let output = exec::run(
         handle,
@@ -35,7 +36,7 @@ pub async fn detect(
             max_bytes: 64 * 1024,
             stdin: None,
             cancel: None,
-            elevated,
+            elevation,
         },
         |_| {},
     )

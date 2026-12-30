@@ -92,22 +92,30 @@ async fn stream_to_file(
         return Err(SshError::transfer_failed("已取消保存"));
     };
     let handle = client::session_handle(state, server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state, server_id).await;
+    let elevation = crate::ssh::session::elevation_of(state, server_id)
+        .await
+        .docker_elevation();
     let cancel = std::sync::Arc::new(AtomicBool::new(false));
     let _ = cancel;
     let mut channel = handle
         .channel_open_session()
         .await
         .map_err(|error| SshError::docker_failed(error.to_string()))?;
-    let command = if elevated {
-        format!("sudo -n sh -c {}", shell_quote(script))
-    } else {
-        script.to_string()
-    };
+    let remote = elevation.wrap(script);
     channel
-        .exec(true, command)
+        .exec(true, remote.command.clone())
         .await
         .map_err(|error| SshError::docker_failed(error.to_string()))?;
+    if let Some(stdin) = remote.stdin.as_ref() {
+        channel
+            .data_bytes(stdin.clone())
+            .await
+            .map_err(|error| SshError::docker_failed(error.to_string()))?;
+        channel
+            .eof()
+            .await
+            .map_err(|error| SshError::docker_failed(error.to_string()))?;
+    }
 
     let mut file = tokio::fs::File::create(&target)
         .await

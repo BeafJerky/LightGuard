@@ -4,6 +4,7 @@ import { LgIcon } from '@lightguard/lightui';
 import type { Server } from '../types';
 import { toSshError } from '../ssh';
 import { toast } from '../ui';
+import { ensureSudoElevation } from '../sudoElevation';
 import { dockerApi, type RegistryConfig } from './api';
 import {
   buildMirrorsPayload,
@@ -17,7 +18,6 @@ import {
 import { useDockerSystem } from './useDockerAction';
 import InfoHint from '../InfoHint.vue';
 import DockerActionDialog from './DockerActionDialog.vue';
-import SystemAuthDialog from './SystemAuthDialog.vue';
 
 const props = defineProps<{ server: Server; open: boolean; mode: 'mirrors' | 'proxy' }>();
 const emit = defineEmits<{ close: []; applied: [] }>();
@@ -26,6 +26,7 @@ const emit = defineEmits<{ close: []; applied: [] }>();
 const dockerRoot = inject<Ref<HTMLElement | null>>('lg:docker-root', ref(null));
 
 const config = ref<RegistryConfig | null>(null);
+const elevating = ref(false);
 const loading = ref(false);
 const loadError = ref('');
 const localError = ref('');
@@ -48,7 +49,7 @@ const proxy = reactive<ProxyForm>({
 const title = computed(() => (props.mode === 'mirrors' ? '加速源设置' : '代理设置'));
 const subtitle = computed(() =>
   props.mode === 'mirrors'
-    ? '/etc/docker/daemon.json · 需要系统授权'
+    ? '/etc/docker/daemon.json · 需要 sudo 提权'
     : '访问 Docker 仓库时使用代理',
 );
 
@@ -66,13 +67,8 @@ const {
   error: systemError,
   errorCode,
   done: systemDone,
-  authOpen: authVisible,
-  authMessage,
-  authError,
-  authBusy,
-  failures: authFailures,
+  sudoPending: systemSudoPending,
   run: runSystem,
-  submit: submitPassword,
   close: closeSystemState,
 } = useDockerSystem(systemServer);
 
@@ -122,6 +118,7 @@ function reset(): void {
   dragFrom.value = -1;
   Object.assign(proxy, { enabled: false, server: '', account: '', password: '', noProxy: '' });
   closeSystemState();
+  elevating.value = false;
 }
 
 async function load(): Promise<void> {
@@ -229,6 +226,28 @@ function draft() {
   });
 }
 
+async function elevateAndReload(): Promise<void> {
+  if (elevating.value) return;
+  elevating.value = true;
+  localError.value = '';
+  try {
+    const status = await ensureSudoElevation(
+      props.server.id,
+      '输入服务器账号的 sudo 密码，提权后即可读取与修改 daemon.json。',
+    );
+    if (!status) return;
+    if (!status.docker) {
+      localError.value = status.reasons.join('；') || '当前会话未开启容器提权。';
+      return;
+    }
+    await load();
+  } catch (caught) {
+    localError.value = toSshError(caught).message;
+  } finally {
+    elevating.value = false;
+  }
+}
+
 async function save(): Promise<void> {
   if (!config.value || loading.value || systemBusy.value) return;
   localError.value = '';
@@ -316,9 +335,18 @@ function finishSystem(): void {
               <div v-if="!readable" class="lgdocker-settings__notice">
                 <LgIcon name="key" :size="14" />
                 <div>
-                  <strong>需要系统授权后查看</strong>
-                  <span>{{ config.note || '保存时会用 sudo 重新读取并合并，已有配置不会被覆盖。' }}</span>
+                  <strong>需要 sudo 提权后查看</strong>
+                  <span>{{ config.note || '提权后会以 sudo 重新读取并合并，已有配置不会被覆盖。' }}</span>
                 </div>
+                <button
+                  type="button"
+                  class="lgdocker-btn is-primary"
+                  :disabled="elevating || loading"
+                  @click="elevateAndReload()"
+                >
+                  <LgIcon name="unlock" :size="13" />
+                  {{ elevating ? '提权中…' : 'sudo 提权' }}
+                </button>
               </div>
 
               <div class="lgdocker-mirror__bar">
@@ -509,23 +537,13 @@ function finishSystem(): void {
     </div>
 
     <DockerActionDialog
-      v-if="systemModal && !authVisible && (systemBusy || systemDone || systemError)"
+      v-if="systemModal && !systemSudoPending && (systemBusy || systemDone || systemError)"
       :modal="systemModal"
       :busy="systemBusy"
       :progress="systemProgress"
       :error="systemError"
       :done="systemDone"
       @close="finishSystem"
-    />
-
-    <SystemAuthDialog
-      :open="authVisible"
-      :message="authMessage"
-      :error="authError"
-      :busy="authBusy"
-      :failures="authFailures"
-      @submit="submitPassword"
-      @cancel="closeSystemState"
     />
   </Teleport>
 </template>

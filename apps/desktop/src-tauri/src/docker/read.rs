@@ -14,6 +14,7 @@ use crate::docker::dto::{
 use crate::docker::exec::{self, ExecOptions, ExecOutput};
 use crate::docker::parse::{self, TagLookup};
 use crate::docker::validate;
+use crate::ssh::elevate::Elevation;
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
 use crate::ssh::sftp::path::shell_quote;
@@ -25,17 +26,17 @@ const MAX_OUTPUT: usize = 8 * 1024 * 1024;
 
 pub async fn capabilities(
     handle: &Handle<ClientHandler>,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<DockerCapabilities, SshError> {
-    capability::detect(handle, elevated).await
+    capability::detect(handle, elevation).await
 }
 
 pub async fn overview(
     handle: &Handle<ClientHandler>,
     include_df: bool,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<DockerOverview, SshError> {
-    let capabilities = capability::detect(handle, elevated).await?;
+    let capabilities = capability::detect(handle, elevation).await?;
     if !capabilities.installed {
         return Err(SshError::docker_unavailable(capabilities.message.clone()));
     }
@@ -47,7 +48,7 @@ pub async fn overview(
             max_bytes: MAX_OUTPUT,
             stdin: None,
             cancel: None,
-            elevated: false,
+            elevation,
         },
         |_| {},
     )
@@ -75,7 +76,7 @@ pub async fn overview(
                 max_bytes: MAX_OUTPUT,
                 stdin: None,
                 cancel: None,
-                elevated: false,
+                elevation,
             },
             |_| {},
         )
@@ -96,14 +97,14 @@ pub async fn overview(
 
 pub async fn containers(
     handle: &Handle<ClientHandler>,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Vec<DockerContainer>, SshError> {
     let listing = run_read(
         handle,
         "docker ps -a --no-trunc --format '{{json .}}'",
         READ_TIMEOUT,
         "读取容器",
-        elevated,
+        elevation,
     )
     .await?;
     let mut rows = parse::containers(&listing.stdout_text());
@@ -116,7 +117,7 @@ pub async fn containers(
                 max_bytes: MAX_OUTPUT,
                 stdin: None,
                 cancel: None,
-                elevated,
+                elevation,
             },
             |_| {},
         )
@@ -133,23 +134,23 @@ pub async fn containers(
 pub async fn container_detail(
     handle: &Handle<ClientHandler>,
     container_id: &str,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<DockerContainerDetail, SshError> {
     let script = format!("docker inspect {}", shell_quote(container_id));
-    let output = run_read(handle, &script, READ_TIMEOUT, "读取容器详情", elevated).await?;
+    let output = run_read(handle, &script, READ_TIMEOUT, "读取容器详情", elevation).await?;
     parse::container_detail(&output.stdout_text())
 }
 
 pub async fn stats(
     handle: &Handle<ClientHandler>,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Vec<DockerStatsSample>, SshError> {
     let output = run_read(
         handle,
         "docker stats --no-stream --format '{{json .}}'",
         STATS_TIMEOUT,
         "读取容器资源",
-        elevated,
+        elevation,
     )
     .await?;
     Ok(parse::stats(&output.stdout_text()))
@@ -157,14 +158,14 @@ pub async fn stats(
 
 pub async fn images(
     handle: &Handle<ClientHandler>,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Vec<DockerImage>, SshError> {
     let output = run_read(
         handle,
         "docker images --all --no-trunc --format '{{json .}}'",
         READ_TIMEOUT,
         "读取镜像",
-        elevated,
+        elevation,
     )
     .await?;
     Ok(parse::images(&output.stdout_text()))
@@ -174,14 +175,14 @@ pub async fn registry_search(
     handle: &Handle<ClientHandler>,
     term: &str,
     limit: u32,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Vec<RegistrySearchItem>, SshError> {
     let output = run_read(
         handle,
         &search_script(term, limit),
         Duration::from_secs(30),
         "搜索镜像仓库",
-        elevated,
+        elevation,
     )
     .await
     .map_err(search_failure)?;
@@ -212,16 +213,16 @@ pub fn search_script(term: &str, limit: u32) -> String {
 pub async fn registry_tags(
     handle: &Handle<ClientHandler>,
     input: &str,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<RegistryTags, SshError> {
     let repo = validate::repo_name(input)?;
-    let mirrors = registry_mirrors(handle, elevated).await?;
+    let mirrors = registry_mirrors(handle, elevation).await?;
     let mut not_found = false;
     let mut last: Option<SshError> = None;
     for mirror in mirrors.iter().take(3) {
         let url = tags_url(mirror, &repo);
         let output =
-            match run_read(handle, &tags_script(&url), TAGS_TIMEOUT, "查询镜像版本", elevated).await {
+            match run_read(handle, &tags_script(&url), TAGS_TIMEOUT, "查询镜像版本", elevation).await {
                 Ok(output) => output,
                 Err(error) => {
                     last = Some(tags_transport_failure(mirror, error));
@@ -256,14 +257,14 @@ pub async fn registry_tags(
 /// 生效的加速源来自 `docker info`：与 `docker pull` 实际使用的是同一份，且不需要系统授权。
 async fn registry_mirrors(
     handle: &Handle<ClientHandler>,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Vec<String>, SshError> {
     let output = run_read(
         handle,
         "docker info --format '{{json .RegistryConfig.Mirrors}}'",
         READ_TIMEOUT,
         "读取加速源",
-        elevated,
+        elevation,
     )
     .await?;
     let text = output.stdout_text();
@@ -334,14 +335,14 @@ else echo '__LG_NO_HTTP__' >&2; exit 3; fi",
 
 pub async fn compose_projects(
     handle: &Handle<ClientHandler>,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Vec<ComposeProject>, SshError> {
     let output = run_read(
         handle,
         "docker compose ls --format json",
         READ_TIMEOUT,
         "读取 Compose 项目",
-        elevated,
+        elevation,
     )
     .await?;
     let text = output.stdout_text();
@@ -382,7 +383,7 @@ pub async fn compose_logs(
     handle: &Handle<ClientHandler>,
     project: &str,
     tail: u32,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<String, SshError> {
     let project = validate::docker_name(project, "Compose 项目名")?;
     let script = format!(
@@ -390,20 +391,20 @@ pub async fn compose_logs(
         shell_quote(&project),
         tail.clamp(10, 500)
     );
-    let output = run_read(handle, &script, READ_TIMEOUT, "读取 Compose 日志", elevated).await?;
+    let output = run_read(handle, &script, READ_TIMEOUT, "读取 Compose 日志", elevation).await?;
     Ok(output.stdout_text())
 }
 
 pub async fn networks(
     handle: &Handle<ClientHandler>,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Vec<DockerNetworkSummary>, SshError> {
     let output = run_read(
         handle,
         "ids=$(docker network ls -q); if [ -z \"$ids\" ]; then echo '[]'; else docker network inspect $ids; fi",
         READ_TIMEOUT,
         "读取网络",
-        elevated,
+        elevation,
     )
     .await?;
     let value: serde_json::Value = serde_json::from_str(output.stdout_text().trim())
@@ -451,14 +452,14 @@ pub async fn networks(
 
 pub async fn volumes(
     handle: &Handle<ClientHandler>,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Vec<DockerVolumeSummary>, SshError> {
     let output = run_read(
         handle,
         "docker volume ls --format '{{json .}}'",
         READ_TIMEOUT,
         "读取数据卷",
-        elevated,
+        elevation,
     )
     .await?;
     let mut rows: Vec<DockerVolumeSummary> = output
@@ -494,7 +495,7 @@ pub async fn volumes(
             "docker ps -a --filter volume={} --format '{{{{.Names}}}}'",
             shell_quote(&row.name)
         );
-        if let Ok(output) = run_read(handle, &script, STATS_TIMEOUT, "读取卷使用方", elevated).await {
+        if let Ok(output) = run_read(handle, &script, STATS_TIMEOUT, "读取卷使用方", elevation).await {
             row.used_by = output
                 .stdout_text()
                 .lines()
@@ -513,7 +514,7 @@ pub(crate) async fn run_read(
     script: &str,
     timeout: Duration,
     action: &str,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<ExecOutput, SshError> {
     let output = exec::run(
         handle,
@@ -523,7 +524,7 @@ pub(crate) async fn run_read(
             max_bytes: MAX_OUTPUT,
             stdin: None,
             cancel: None,
-            elevated,
+            elevation,
         },
         |_| {},
     )

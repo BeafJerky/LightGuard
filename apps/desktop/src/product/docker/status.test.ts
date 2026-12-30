@@ -37,8 +37,8 @@ describe('docker permission hint', () => {
     expect(permissionHint('')).toBe('');
   });
 
-  it('mentions the docker group and no automatic elevation', () => {
+  it('mentions the docker group and session sudo elevation', () => {
     expect(PERMISSION_HINT).toContain('docker 组');
-    expect(PERMISSION_HINT).toContain('不会自动提权');
+    expect(PERMISSION_HINT).toContain('sudo 提权');
   });
 });

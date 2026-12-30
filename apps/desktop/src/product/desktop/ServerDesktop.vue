@@ -30,6 +30,7 @@ import { addLog, backendAvailable, disconnectServer, retryServer, state } from '
 import { navigateTo } from '../router';
 import { selectTheme } from '../theme';
 import { confirm, toast } from '../ui';
+import { dropSudoElevation, requestSudoElevation } from '../sudoElevation';
 import { renderSettings } from '../../render/settings';
 import { isFullscreen, toggleFullscreen } from '../../windowState';
 import type { Server } from '../types';
@@ -109,6 +110,7 @@ watch([shellWidth, shellHeight, topInset, dockInset, placementBottomInset], () =
 // 容器终端在 Docker 应用里发起，但标签页属于终端应用；用注入把“打开应用”交给子组件。
 provide('lg:open-app', open);
 
+const sudoBusy = ref(false);
 const selectedIcon = ref(-1);
 const startOpen = ref(false);
 const trayOpen = ref(false);
@@ -248,6 +250,11 @@ const menuGroups = computed<DesktopMenuGroup[]>(() => [
           toast({ title: 'LightGuard · 轻守卫', message: '服务器值守桌面 · v0.18.0', tone: 'info' }),
       },
       { label: '返回控制台', action: goConsole },
+      {
+        label: props.server.elevation?.active ? '退出 sudo 提权' : 'sudo 提权',
+        disabled: sudoBusy.value,
+        action: () => void onSudoToggle(),
+      },
       { label: '断开会话', action: onDisconnect },
     ],
   },
@@ -466,6 +473,20 @@ function goConsole() {
   toast({ title: '已返回控制台', message: `${props.server.name} 的会话保持连接，后台继续只读采样`, tone: 'info', duration: 2400 });
 }
 
+async function onSudoToggle() {
+  if (sudoBusy.value) return;
+  sudoBusy.value = true;
+  try {
+    if (props.server.elevation?.active) {
+      await dropSudoElevation(props.server.id);
+    } else {
+      await requestSudoElevation(props.server.id);
+    }
+  } finally {
+    sudoBusy.value = false;
+  }
+}
+
 async function onDisconnect() {
   const ok = await confirm({
     title: '断开 SSH 会话',
@@ -577,9 +598,8 @@ async function onRetry() {
         <span class="conn-bar__mode">SSH</span>
         <strong class="conn-bar__name">{{ server.name }}</strong>
         <span class="conn-bar__addr">
-          {{ server.elevation?.terminal ? 'root' : server.user }}@{{ server.ip }}:{{ server.port }}
-          <template v-if="server.elevation?.terminal"> · sudo</template>
-          <template v-else-if="server.elevation?.requested"> · 提权部分不可用</template>
+          {{ server.elevation?.active ? 'root' : server.user }}@{{ server.ip }}:{{ server.port }}
+          <template v-if="server.elevation?.active"> · sudo</template>
         </span>
       </div>
       <div class="conn-bar__stats">
@@ -596,6 +616,23 @@ async function onRetry() {
           {{ server.uptime }}
         </span>
       </div>
+      <button
+        type="button"
+        class="conn-bar__sudo"
+        :class="{ 'is-active': server.elevation?.active }"
+        :disabled="sudoBusy"
+        :title="
+          server.elevation?.active
+            ? server.elevation.reasons.join('；') || '当前会话已开启 sudo 提权'
+            : '为当前 SSH 会话开启 sudo 提权'
+        "
+        @click="onSudoToggle"
+      >
+        <LgIcon :name="server.elevation?.active ? 'unlock' : 'lock'" :size="12" />
+        <span class="conn-bar__sudo-text">
+          {{ sudoBusy ? '处理中…' : server.elevation?.active ? '退出提权' : 'sudo 提权' }}
+        </span>
+      </button>
       <button
         v-if="isFullscreen"
         type="button"
@@ -1045,6 +1082,36 @@ async function onRetry() {
   color: var(--lg-text);
 }
 
+.conn-bar__sudo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: var(--lg-border-width) solid var(--lg-border);
+  border-radius: var(--lg-radius-full);
+  background: var(--lg-surface);
+  color: var(--lg-text-muted);
+  font-size: var(--lg-fs-label);
+  cursor: pointer;
+}
+
+.conn-bar__sudo:hover {
+  border-color: var(--lg-border-strong);
+  color: var(--lg-text);
+}
+
+.conn-bar__sudo.is-active {
+  border-color: var(--lg-primary);
+  background: var(--lg-primary-soft, var(--lg-info-soft));
+  color: var(--lg-primary);
+}
+
+.conn-bar__sudo:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
 /* 悬浮状态条放大一档；通栏模式继续使用 46px 的 --desk-bar-space。 */
 .serverdesk:not(.is-bar-full) {
   --desk-bar-space: 54px;
@@ -1062,7 +1129,8 @@ async function onRetry() {
 }
 
 .serverdesk:not(.is-bar-full) .conn-bar__power,
-.serverdesk:not(.is-bar-full) .conn-bar__fullscreen {
+.serverdesk:not(.is-bar-full) .conn-bar__fullscreen,
+.serverdesk:not(.is-bar-full) .conn-bar__sudo {
   height: 28px;
   padding: 0 14px;
 }
@@ -1134,7 +1202,8 @@ async function onRetry() {
 }
 
 .serverdesk.is-bar-full .conn-bar__power,
-.serverdesk.is-bar-full .conn-bar__fullscreen {
+.serverdesk.is-bar-full .conn-bar__fullscreen,
+.serverdesk.is-bar-full .conn-bar__sudo {
   height: 28px;
   padding: 0 12px;
   font-size: var(--lg-fs-label);
@@ -1992,7 +2061,8 @@ async function onRetry() {
     max-width: 110px;
   }
 
-  .conn-bar__fullscreen-text {
+  .conn-bar__fullscreen-text,
+  .conn-bar__sudo-text {
     display: none;
   }
 

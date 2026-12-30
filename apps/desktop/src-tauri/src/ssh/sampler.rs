@@ -1,9 +1,9 @@
 use std::time::{Duration, Instant};
 
 use super::collector::{self, CollectorState};
+use super::elevate::Elevation;
 use super::error::SshError;
 use super::session::ClientHandler;
-use super::sftp::path::shell_quote;
 
 /// 只读轻量采样脚本：仅读取 `/proc` 与 `df`，无写入、无 sudo、无网络命令。
 pub const SAMPLE_SCRIPT: &str = r#"LC_ALL=C; export LC_ALL
@@ -41,9 +41,9 @@ pub async fn exec_script(
     script: &str,
     timeout: Duration,
     max_bytes: usize,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<String, SshError> {
-    let output = exec_command(handle, script, timeout, max_bytes, elevated).await?;
+    let output = exec_command(handle, script, timeout, max_bytes, elevation).await?;
     if output.is_empty() {
         return Err(SshError::collect("服务器未返回脚本结果"));
     }
@@ -55,22 +55,27 @@ pub(crate) async fn exec_command(
     script: &str,
     timeout: Duration,
     max_bytes: usize,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<String, SshError> {
-    let command = if elevated {
-        let wrapped = format!("export LC_ALL=C; {script}");
-        format!("sudo -n sh -c {}", shell_quote(&wrapped))
-    } else {
-        format!("LC_ALL=C sh -c {}", shell_quote(script))
-    };
+    let remote = elevation.wrap(&format!("LC_ALL=C; {script}"));
     let mut channel = handle
         .channel_open_session()
         .await
         .map_err(|error| SshError::collect(error.to_string()))?;
     channel
-        .exec(true, command)
+        .exec(true, remote.command.clone())
         .await
         .map_err(|error| SshError::collect(error.to_string()))?;
+    if let Some(stdin) = remote.stdin.as_ref() {
+        channel
+            .data_bytes(stdin.clone())
+            .await
+            .map_err(|error| SshError::collect(error.to_string()))?;
+        channel
+            .eof()
+            .await
+            .map_err(|error| SshError::collect(error.to_string()))?;
+    }
 
     let read = async {
         let mut output = Vec::new();
@@ -113,9 +118,9 @@ pub(crate) async fn exec_command(
 pub async fn collect_sample(
     handle: &russh::client::Handle<ClientHandler>,
     state: &mut CollectorState,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Sample, SshError> {
-    let text = exec_script(handle, SAMPLE_SCRIPT, SAMPLE_TIMEOUT, MAX_SAMPLE_BYTES, elevated).await?;
+    let text = exec_script(handle, SAMPLE_SCRIPT, SAMPLE_TIMEOUT, MAX_SAMPLE_BYTES, elevation).await?;
     Ok(parse_sample(&text, state, Instant::now()))
 }
 
@@ -399,7 +404,7 @@ mod tests {
         eof_first: bool,
     ) -> Result<String, SshError> {
         with_test_server_order(output, exit_status, eof_first, |client| async move {
-            let result = exec_command(&client, "true", Duration::from_secs(2), 1024, false).await;
+            let result = exec_command(&client, "true", Duration::from_secs(2), 1024, &Elevation::inactive()).await;
             (result, client)
         })
         .await
@@ -440,7 +445,7 @@ mod tests {
     async fn sample_collection_still_rejects_empty_output() {
         let error = with_test_server(b"", Some(0), |client| async move {
             let mut state = CollectorState::default();
-            let error = collect_sample(&client, &mut state, false)
+            let error = collect_sample(&client, &mut state, &Elevation::inactive())
                 .await
                 .unwrap_err();
             (error, client)

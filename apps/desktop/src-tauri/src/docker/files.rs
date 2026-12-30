@@ -7,6 +7,7 @@ use russh::client::Handle;
 
 use crate::docker::dto::{ContainerFileEntry, ContainerFilePreview};
 use crate::docker::exec::{self, ExecOptions};
+use crate::ssh::elevate::Elevation;
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
 use crate::ssh::sftp::path::shell_quote;
@@ -37,7 +38,7 @@ pub async fn list(
     container_id: &str,
     shell: &str,
     path: &str,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<Vec<ContainerFileEntry>, SshError> {
     let quoted = quote_path(path)?;
     let script = format!(
@@ -54,7 +55,7 @@ pub async fn list(
             max_bytes: 2 * 1024 * 1024,
             stdin: None,
             cancel: None,
-            elevated,
+            elevation,
         },
         |_| {},
     )
@@ -118,7 +119,7 @@ pub async fn read(
     container_id: &str,
     shell: &str,
     path: &str,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<ContainerFilePreview, SshError> {
     let quoted = quote_path(path)?;
     let script = format!(
@@ -135,7 +136,7 @@ pub async fn read(
             max_bytes: MAX_READ_BYTES,
             stdin: None,
             cancel: None,
-            elevated,
+            elevation,
         },
         |_| {},
     )

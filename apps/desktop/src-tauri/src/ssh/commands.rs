@@ -6,9 +6,10 @@ use tauri::{AppHandle, Emitter, State};
 use tokio::sync::Mutex;
 
 use super::credentials::{CredentialStore, SecretBundle};
+use super::elevate;
 use super::dto::{
-    AuthKind, ConnectInput, ConnectResult, CredentialStatus, ReconnectInput, ServerSnapshot,
-    SessionStatus, StatusEvent, TerminalEvent, TerminalHandle, TerminalOpenInput,
+    AuthKind, ConnectInput, ConnectResult, CredentialStatus, ElevateStatus, ReconnectInput,
+    ServerSnapshot, SessionStatus, StatusEvent, TerminalEvent, TerminalHandle, TerminalOpenInput,
 };
 use super::error::SshError;
 use super::hostkey::HostKeyStore;
@@ -65,7 +66,6 @@ pub async fn ssh_reconnect(
         input.port,
         input.user.trim().to_string(),
         input.verify_host_key,
-        input.elevate,
         &state.config_dir,
         &store,
     )
@@ -231,6 +231,40 @@ pub async fn ssh_forget_host_key(
 }
 
 #[tauri::command]
+pub async fn ssh_elevate(
+    state: State<'_, Arc<AppState>>,
+    server_id: String,
+    password: Option<String>,
+) -> Result<ElevateStatus, SshError> {
+    validate_server_id(&server_id)?;
+    let session = get_session(&state, &server_id).await?;
+    let (handle, elevation_ref) = {
+        let entry = session.lock().await;
+        (entry.handle.clone(), entry.elevation.clone())
+    };
+    let elevation = session::activate_elevation(&handle, password).await?;
+    elevate::replace(&elevation_ref, elevation);
+    super::sftp::client::drop_for_server(state.inner(), &server_id).await;
+    Ok(elevate::snapshot(&elevation_ref).status())
+}
+
+#[tauri::command]
+pub async fn ssh_elevate_drop(
+    state: State<'_, Arc<AppState>>,
+    server_id: String,
+) -> Result<ElevateStatus, SshError> {
+    validate_server_id(&server_id)?;
+    let session = get_session(&state, &server_id).await?;
+    let elevation_ref = {
+        let entry = session.lock().await;
+        entry.elevation.clone()
+    };
+    elevate::replace(&elevation_ref, super::elevate::Elevation::inactive());
+    super::sftp::client::drop_for_server(state.inner(), &server_id).await;
+    Ok(elevate::snapshot(&elevation_ref).status())
+}
+
+#[tauri::command]
 pub async fn ssh_terminal_open(
     state: State<'_, Arc<AppState>>,
     input: TerminalOpenInput,
@@ -253,26 +287,29 @@ pub async fn ssh_terminal_open(
         }
     }
 
-    let (title, elevated) = {
+    let (title, elevation) = {
         let entry = session.lock().await;
-        let title = if entry.elevation.terminal_active() {
+        let elevation = super::elevate::snapshot(&entry.elevation);
+        let title = if elevation.active() {
             format!("root@{} · sudo", entry.host)
         } else {
             format!("{}@{}", entry.user, entry.host)
         };
-        (title, entry.elevation.terminal_active())
+        (title, elevation)
     };
 
     let (term, reader) = {
         let entry = session.lock().await;
-        if elevated {
-            terminal::open_exec(
+        if elevation.active() {
+            let remote = elevation.terminal_command();
+            terminal::open_exec_input(
                 &entry.handle,
                 &input.server_id,
                 &title,
                 input.cols,
                 input.rows,
-                "sudo -n -i",
+                &remote.command,
+                remote.stdin.as_deref(),
             )
             .await?
         } else {
@@ -453,7 +490,7 @@ async fn replace_session(
     super::sftp::client::drop_for_server(state.inner(), server_id).await;
     close_server_terminals(state.inner(), server_id).await;
     let handle = entry.handle.clone();
-    let elevated = entry.elevation.collect_active();
+    let elevation = entry.elevation.clone();
     let session = Arc::new(Mutex::new(entry));
     let previous = {
         let mut sessions = state.sessions.lock().await;
@@ -478,7 +515,7 @@ async fn replace_session(
     });
     // 新连接：上一轮遗留的系统授权状态作废，然后开始采样与登录监控。
     state.docker.clear_server(server_id);
-    state.alerts.start(server_id.to_string(), handle, elevated);
+    state.alerts.start(server_id.to_string(), handle, elevation);
 }
 
 fn watch_session(

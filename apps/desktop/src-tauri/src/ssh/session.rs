@@ -8,6 +8,7 @@ use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use tokio::sync::Mutex;
 
 use super::collector::{self, CollectorState};
+use super::elevate::{self, Elevation, ElevationRef};
 use super::credentials::{CredentialStore, SecretBundle};
 use super::dto::{
     AuthKind, ConnectInput, ConnectResult, EncryptionInfo, HostKeyState, ServerSnapshot,
@@ -84,7 +85,7 @@ pub struct SessionEntry {
     pub host: String,
     pub port: u16,
     pub user: String,
-    pub elevation: crate::ssh::dto::ElevateStatus,
+    pub elevation: ElevationRef,
 }
 
 pub struct ConnectOutcome {
@@ -104,35 +105,56 @@ pub fn client_config() -> russh::client::Config {
 
 /// 固定探测命令：只按退出码/输出判定，不拼接任何外部输入。
 const PROBE_SUDO: &str = "sudo -n true";
-const PROBE_SFTP: &str = "sh -c 'for p in /usr/libexec/openssh/sftp-server /usr/lib/openssh/sftp-server; do [ -x \"$p\" ] && { printf %s \"$p\"; exit 0; }; done; command -v sftp-server'";
+const PROBE_SUDO_EXISTS: &str = "command -v sudo";
+const PROBE_SFTP: &str = r#"for p in /usr/libexec/openssh/sftp-server /usr/lib/openssh/sftp-server; do [ -x "$p" ] && { printf %s "$p"; exit 0; }; done; command -v sftp-server"#;
 const PROBE_DOCKER: &str = "sh -c 'command -v docker'";
 
-async fn exec_probe(
+struct ProbeOutput {
+    code: Option<u32>,
+    stdout: String,
+    stderr: String,
+}
+
+async fn probe_exec(
     handle: &russh::client::Handle<ClientHandler>,
     command: &str,
-) -> (u32, String) {
+    stdin: Option<&[u8]>,
+) -> ProbeOutput {
     use russh::ChannelMsg;
 
+    let mut output = ProbeOutput {
+        code: None,
+        stdout: String::new(),
+        stderr: String::new(),
+    };
     let mut channel = match handle.channel_open_session().await {
         Ok(channel) => channel,
-        Err(error) => return (255, error.to_string()),
+        Err(error) => {
+            output.stderr = error.to_string();
+            return output;
+        }
     };
     if let Err(error) = channel.exec(true, command).await {
-        return (255, error.to_string());
+        output.stderr = error.to_string();
+        return output;
     }
-    let mut output = Vec::new();
-    let mut code = None;
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(8);
+    if let Some(data) = stdin {
+        let _ = channel.data_bytes(data.to_vec()).await;
+        let _ = channel.eof().await;
+    }
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         if remaining.is_zero() {
             break;
         }
         match tokio::time::timeout(remaining, channel.wait()).await {
-            Ok(Some(ChannelMsg::Data { data })) => output.extend_from_slice(&data),
-            Ok(Some(ChannelMsg::ExtendedData { data, .. })) => output.extend_from_slice(&data),
+            Ok(Some(ChannelMsg::Data { data })) => stdout.extend_from_slice(&data),
+            Ok(Some(ChannelMsg::ExtendedData { data, .. })) => stderr.extend_from_slice(&data),
             Ok(Some(ChannelMsg::ExitStatus { exit_status })) => {
-                code = Some(exit_status);
+                output.code = Some(exit_status);
                 break;
             }
             Ok(Some(ChannelMsg::Eof)) | Ok(Some(ChannelMsg::Close)) | Ok(None) => break,
@@ -140,11 +162,11 @@ async fn exec_probe(
             Err(_) => break,
         }
     }
-    let code = settle_exit_status(&mut channel, code).await;
-    (
-        code.unwrap_or(255),
-        String::from_utf8_lossy(&output).trim().to_string(),
-    )
+    let code = settle_exit_status(&mut channel, output.code).await;
+    output.code = code;
+    output.stdout = String::from_utf8_lossy(&stdout).trim().to_string();
+    output.stderr = String::from_utf8_lossy(&stderr).trim().to_string();
+    output
 }
 
 /// 部分服务器先发 EOF/Close，再补 ExitStatus；给一个短暂的收尾窗口，
@@ -178,64 +200,92 @@ pub(crate) async fn settle_exit_status(
     }
 }
 
-/// 认证后探测提权能力；任一失败只降级，不终止连接。总预算 8 秒。
-async fn probe_elevation(
+async fn probe_elevated_script(
     handle: &russh::client::Handle<ClientHandler>,
-    config: &crate::ssh::dto::ElevateConfig,
-) -> crate::ssh::dto::ElevateStatus {
-    use crate::ssh::dto::{ElevateConfig, ElevateStatus};
+    elevation: &Elevation,
+    script: &str,
+) -> (Option<u32>, String) {
+    let remote = elevation.wrap(script);
+    let output = probe_exec(handle, &remote.command, remote.stdin.as_deref()).await;
+    (output.code, output.stdout)
+}
 
-    if !config.enabled {
-        return ElevateStatus::default();
+/// 在已建立的 SSH 会话上验证 sudo 密码并探测可用提权能力。
+/// 密码仅进入返回值的内存副本，不在此处持久化。
+pub async fn activate_elevation(
+    handle: &russh::client::Handle<ClientHandler>,
+    password: Option<String>,
+) -> Result<Elevation, SshError> {
+    let exists = probe_exec(handle, PROBE_SUDO_EXISTS, None).await;
+    if exists.code != Some(0) || exists.stdout.is_empty() {
+        return Err(SshError::sudo_failed("服务器未安装 sudo"));
     }
-    let mut status = ElevateStatus {
-        requested: true,
-        ..Default::default()
-    };
-    let probe = async {
-        let (base_code, _) = exec_probe(handle, PROBE_SUDO).await;
-        if base_code != 0 {
-            return (false, None, None, vec!["登录账户缺少免密 sudo".to_string()]);
+    let password_bytes = match password {
+        Some(value) => {
+            if value.trim().is_empty() {
+                return Err(SshError::sudo_failed("密码不能为空"));
+            }
+            if value.contains('\n') || value.contains('\r') {
+                return Err(SshError::sudo_failed("密码不能包含换行"));
+            }
+            let mut bytes = value.into_bytes();
+            let mut stdin = bytes.clone();
+            stdin.push(b'\n');
+            let output = probe_exec(handle, "sudo -S -p '' true", Some(&stdin)).await;
+            elevate::wipe(&mut stdin);
+            if output.code != Some(0) {
+                let text = format!("{} {}", output.stderr, output.stdout).to_ascii_lowercase();
+                if text.contains("not in the sudoers") || text.contains("may not run sudo") {
+                    elevate::wipe(&mut bytes);
+                    return Err(SshError::sudo_failed("当前账号没有 sudo 权限"));
+                }
+                if text.contains("incorrect password")
+                    || text.contains("sorry, try again")
+                    || text.contains("no password was provided")
+                {
+                    elevate::wipe(&mut bytes);
+                    return Err(SshError::sudo_failed("sudo 密码错误"));
+                }
+                if text.contains("a password is required")
+                    || text.contains("a terminal is required")
+                {
+                    elevate::wipe(&mut bytes);
+                    return Err(SshError::sudo_required());
+                }
+                elevate::wipe(&mut bytes);
+                return Err(SshError::sudo_failed("sudo 验证失败"));
+            }
+            Some(bytes)
         }
-        let (sftp_code, sftp_path) = exec_probe(handle, PROBE_SFTP).await;
-        let (docker_code, docker_path) = exec_probe(handle, PROBE_DOCKER).await;
-        let mut reasons = Vec::new();
-        let files = if sftp_code == 0 && !sftp_path.is_empty() {
-            Some(sftp_path)
-        } else {
-            reasons.push("未找到 sftp-server".to_string());
+        None => {
+            let output = probe_exec(handle, PROBE_SUDO, None).await;
+            if output.code != Some(0) {
+                let text = format!("{} {}", output.stderr, output.stdout).to_ascii_lowercase();
+                if text.contains("not in the sudoers") || text.contains("may not run sudo") {
+                    return Err(SshError::sudo_failed("当前账号没有 sudo 权限"));
+                }
+                return Err(SshError::sudo_required());
+            }
             None
-        };
-        let docker = if docker_code == 0 && !docker_path.is_empty() {
-            Some(docker_path)
-        } else {
-            reasons.push("未找到 docker 命令".to_string());
-            None
-        };
-        (true, files, docker, reasons)
+        }
     };
-    let (base, files, docker, reasons) =
-        match tokio::time::timeout(std::time::Duration::from_secs(8), probe).await {
-            Ok(value) => value,
-            Err(_) => (false, None, None, vec!["提权探测超时".to_string()]),
-        };
-    status.base = base;
-    if base {
-        status.collect = ElevateConfig::child(config.collect);
-        status.terminal = ElevateConfig::child(config.terminal);
-        status.files = if ElevateConfig::child(config.files) {
-            files
-        } else {
-            None
-        };
-        status.docker = if ElevateConfig::child(config.docker) {
-            docker
-        } else {
-            None
-        };
-    }
-    status.reasons = reasons;
-    status
+    let pending = Elevation::build(password_bytes, None, None, Vec::new());
+    let (sftp_code, sftp_path) = probe_elevated_script(handle, &pending, PROBE_SFTP).await;
+    let (docker_code, docker_path) = probe_elevated_script(handle, &pending, PROBE_DOCKER).await;
+    let mut reasons = Vec::new();
+    let files = if sftp_code == Some(0) && !sftp_path.trim().is_empty() {
+        Some(sftp_path.trim().to_string())
+    } else {
+        reasons.push("未找到 sftp-server，文件管理不提权".to_string());
+        None
+    };
+    let docker = if docker_code == Some(0) && !docker_path.trim().is_empty() {
+        Some(docker_path.trim().to_string())
+    } else {
+        reasons.push("未找到 docker 命令，容器操作不提权".to_string());
+        None
+    };
+    Ok(pending.with_capabilities(files, docker, reasons))
 }
 
 pub async fn connect(
@@ -298,7 +348,7 @@ pub async fn connect(
     };
 
     authenticate(&mut handle, &input).await?;
-    let elevation = probe_elevation(&handle, &input.elevate).await;
+    let elevation = elevate::new_elevation_ref(Elevation::inactive());
 
     let latency_ms = started.elapsed().as_millis() as u64;
     let auth_label = match input.auth {
@@ -323,7 +373,7 @@ pub async fn connect(
         host: input.host.clone(),
         port: input.port,
         user: input.user.clone(),
-        elevation: elevation.clone(),
+        elevation,
     };
 
     let snapshot = match collect_and_map(&mut entry).await {
@@ -359,7 +409,7 @@ pub async fn connect(
         latency_ms: entry.latency_ms,
         snapshot,
         encryption: entry.encryption.clone(),
-        elevation: entry.elevation.clone(),
+        elevation: elevate::snapshot(&entry.elevation).status(),
     };
     Ok(ConnectOutcome { entry, result })
 }
@@ -370,7 +420,6 @@ pub async fn reconnect(
     port: u16,
     user: String,
     verify_host_key: bool,
-    elevate: crate::ssh::dto::ElevateConfig,
     config_dir: &Path,
     store: &CredentialStore,
 ) -> Result<ConnectOutcome, SshError> {
@@ -390,7 +439,6 @@ pub async fn reconnect(
             passphrase: bundle.passphrase,
             remember: false,
             verify_host_key,
-            elevate,
         },
         config_dir,
         store,
@@ -402,27 +450,38 @@ pub async fn snapshot(entry: &mut SessionEntry) -> Result<ServerSnapshot, SshErr
     collect_and_map(entry).await
 }
 
-/// 当前会话请求并实际生效的提权状态；会话不存在时视为全关。
+/// 当前会话的提权快照；会话不存在时视为未提权。
 pub async fn elevation_of(
     state: &crate::ssh::state::AppState,
     server_id: &str,
-) -> crate::ssh::dto::ElevateStatus {
+) -> Elevation {
     let session = {
         let sessions = state.sessions.lock().await;
         sessions.get(server_id).cloned()
     };
     match session {
-        Some(session) => session.lock().await.elevation.clone(),
-        None => crate::ssh::dto::ElevateStatus::default(),
+        Some(session) => elevate::snapshot(&session.lock().await.elevation),
+        None => Elevation::inactive(),
     }
 }
 
-pub async fn docker_elevated(state: &crate::ssh::state::AppState, server_id: &str) -> bool {
-    elevation_of(state, server_id).await.docker_active()
+pub async fn elevation_ref_of(
+    state: &crate::ssh::state::AppState,
+    server_id: &str,
+) -> Option<ElevationRef> {
+    let session = {
+        let sessions = state.sessions.lock().await;
+        sessions.get(server_id).cloned()
+    };
+    match session {
+        Some(session) => Some(session.lock().await.elevation.clone()),
+        None => None,
+    }
 }
 
 async fn collect_and_map(entry: &mut SessionEntry) -> Result<ServerSnapshot, SshError> {
-    match collector::collect(&entry.handle, &mut entry.collector, entry.elevation.collect_active()).await {
+    let elevation = elevate::snapshot(&entry.elevation);
+    match collector::collect(&entry.handle, &mut entry.collector, &elevation).await {
         Ok(snapshot) => Ok(snapshot),
         Err(error) => {
             if entry.handle.is_closed() {
@@ -612,7 +671,6 @@ mod tests {
                 passphrase: None,
                 remember: false,
                 verify_host_key: false,
-                elevate: Default::default(),
             },
             dir.path(),
             &store,
@@ -648,7 +706,7 @@ mod tests {
             "true",
             Duration::from_secs(8),
             1024,
-            false,
+            &Elevation::inactive(),
         )
         .await
         .expect("silent command");
@@ -658,7 +716,7 @@ mod tests {
         let sample = crate::ssh::sampler::collect_sample(
             &outcome.entry.handle,
             &mut collector,
-            true,
+            &Elevation::inactive(),
         )
         .await
         .expect("read-only sample");

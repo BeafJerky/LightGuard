@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import type { Server } from '../types';
 import { toSshError } from '../ssh';
+import { ensureSudoElevation } from '../sudoElevation';
 import {
   dockerApi,
   type DockerApi,
@@ -8,8 +9,6 @@ import {
   type DockerWriteInput,
   type DockerWriteResult,
 } from './api';
-
-const MAX_AUTH_FAILURES = 3;
 
 export interface DockerModalState {
   mode: 'confirm' | 'progress';
@@ -106,8 +105,8 @@ export function useDockerWrite(server: Pick<Server, 'id'>, api: DockerApi = dock
 }
 
 /**
- * Docker 系统级操作（服务启停、daemon.json）：直接执行，需要 sudo 时弹授权框；
- * 失败后带密码重试。
+ * Docker 系统级操作（服务启停、daemon.json）：直接执行，需要 sudo 时复用全局会话提权，
+ * 提权成功后自动重试一次。
  */
 export function useDockerSystem(server: Pick<Server, 'id'>, api: DockerApi = dockerApi) {
   const modal = ref<DockerModalState | null>(null);
@@ -116,20 +115,8 @@ export function useDockerSystem(server: Pick<Server, 'id'>, api: DockerApi = doc
   const error = ref('');
   const errorCode = ref('');
   const done = ref<DockerWriteResult | null>(null);
-  const authOpen = ref(false);
-  const authMessage = ref('');
-  const authError = ref('');
-  const authBusy = ref(false);
-  const failures = ref(0);
+  const sudoPending = ref(false);
   let request: DockerSystemInput | null = null;
-
-  function resetAuth(): void {
-    authOpen.value = false;
-    authMessage.value = '';
-    authError.value = '';
-    authBusy.value = false;
-    failures.value = 0;
-  }
 
   function close(): void {
     if (busy.value) return;
@@ -140,64 +127,65 @@ export function useDockerSystem(server: Pick<Server, 'id'>, api: DockerApi = doc
     error.value = '';
     errorCode.value = '';
     done.value = null;
-    resetAuth();
+    sudoPending.value = false;
   }
 
-  async function execute(
-    password: string | undefined,
-    counted: boolean,
-  ): Promise<DockerWriteResult | null> {
+  async function execute(): Promise<DockerWriteResult | null> {
     if (!request) return null;
     busy.value = true;
-    authBusy.value = password !== undefined;
-    progress.value = [];
-    error.value = '';
-    errorCode.value = '';
-    done.value = null;
+    let elevatedRetry = false;
     try {
-      const outcome = await api.systemExecute(server.id, request, password, (line) => {
-        progress.value = [...progress.value, line].slice(-8);
-      });
-      done.value = outcome;
-      if (outcome.result === 'failed') error.value = outcome.message;
-      resetAuth();
-      return outcome;
-    } catch (caught) {
-      const failure = toSshError(caught);
-      errorCode.value = failure.code;
-      if (failure.code === 'SUDO_REQUIRED') {
-        authMessage.value = '该操作需要服务器账号的 sudo 权限。';
-        authOpen.value = true;
-        return null;
-      }
-      if (failure.code === 'SUDO_FAILED') {
-        if (failure.message.includes('没有 sudo 权限')) {
-          resetAuth();
+      for (;;) {
+        progress.value = [];
+        error.value = '';
+        errorCode.value = '';
+        done.value = null;
+        try {
+          const outcome = await api.systemExecute(server.id, request, (line) => {
+            progress.value = [...progress.value, line].slice(-8);
+          });
+          done.value = outcome;
+          if (outcome.result === 'failed') error.value = outcome.message;
+          return outcome;
+        } catch (caught) {
+          const failure = toSshError(caught);
+          errorCode.value = failure.code;
+          if (failure.code === 'SUDO_REQUIRED' && !elevatedRetry) {
+            elevatedRetry = true;
+            sudoPending.value = true;
+            let elevation;
+            try {
+              elevation = await ensureSudoElevation(
+                server.id,
+                '该操作需要服务器账号的 sudo 权限，输入密码后将继续。',
+              );
+            } catch (elevationError) {
+              error.value = toSshError(elevationError).message;
+              return null;
+            } finally {
+              sudoPending.value = false;
+            }
+            if (!elevation) {
+              error.value = '已取消 sudo 提权';
+              return null;
+            }
+            if (!elevation.docker) {
+              error.value = elevation.reasons.join('；') || '当前会话未开启容器提权。';
+              return null;
+            }
+            continue;
+          }
           error.value = failure.message;
           return null;
         }
-        if (counted) failures.value += 1;
-        if (failures.value >= MAX_AUTH_FAILURES) {
-          resetAuth();
-          error.value = '连续 3 次授权失败：请检查 sudo 权限或改用有权限的账号。';
-          return null;
-        }
-        authMessage.value = '系统授权失败，请重新输入 sudo 密码。';
-        authError.value = failure.message;
-        authOpen.value = true;
-        return null;
       }
-      resetAuth();
-      error.value = failure.message;
-      return null;
     } finally {
       busy.value = false;
-      authBusy.value = false;
+      sudoPending.value = false;
     }
   }
 
   async function run(input: DockerSystemInput): Promise<DockerWriteResult | null> {
-    resetAuth();
     request = input;
     busy.value = false;
     progress.value = [];
@@ -209,17 +197,7 @@ export function useDockerSystem(server: Pick<Server, 'id'>, api: DockerApi = doc
       kind: input.kind,
       target: input.kind === 'daemon.update' ? 'daemon.json' : 'Docker 服务',
     };
-    return execute(undefined, false);
-  }
-
-  async function submit(password: string): Promise<boolean> {
-    authError.value = '';
-    if (!password) {
-      authError.value = '请输入 sudo 密码';
-      return false;
-    }
-    const outcome = await execute(password, true);
-    return outcome !== null;
+    return execute();
   }
 
   return {
@@ -229,13 +207,8 @@ export function useDockerSystem(server: Pick<Server, 'id'>, api: DockerApi = doc
     error,
     errorCode,
     done,
-    authOpen,
-    authMessage,
-    authError,
-    authBusy,
-    failures,
+    sudoPending,
     run,
-    submit,
     close,
   };
 }

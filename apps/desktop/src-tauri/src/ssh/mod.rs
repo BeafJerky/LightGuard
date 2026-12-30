@@ -2,6 +2,7 @@ pub mod collector;
 pub mod commands;
 pub mod credentials;
 pub mod dto;
+pub mod elevate;
 pub mod error;
 pub mod hostkey;
 pub mod sampler;

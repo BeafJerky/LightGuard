@@ -1375,8 +1375,15 @@
 
 .lgdocker-settings__notice div {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
+}
+
+.lgdocker-settings__notice .lgdocker-btn {
+  flex: 0 0 auto;
+  align-self: center;
+  white-space: nowrap;
 }
 
 .lgdocker-settings__notice strong {

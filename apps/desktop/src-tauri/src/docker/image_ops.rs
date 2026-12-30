@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::docker::dto::ImageUpdateStatus;
 use crate::docker::exec::{self, ExecOptions};
+use crate::ssh::elevate::Elevation;
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
 use crate::ssh::sftp::client;
@@ -229,7 +230,7 @@ fn registry_error(stderr: &str) -> String {
 pub async fn check_update(
     handle: &Handle<ClientHandler>,
     reference: &str,
-    elevated: bool,
+    elevation: &Elevation,
     proxy: Option<&str>,
 ) -> Result<ImageUpdateStatus, SshError> {
     let local_script = format!(
@@ -244,7 +245,7 @@ pub async fn check_update(
             max_bytes: 64 * 1024,
             stdin: None,
             cancel: None,
-            elevated,
+            elevation,
         },
         |_| {},
     )
@@ -280,7 +281,7 @@ pub async fn check_update(
             max_bytes: 1024 * 1024,
             stdin: None,
             cancel: None,
-            elevated,
+            elevation,
         },
         |_| {},
     )

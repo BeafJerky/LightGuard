@@ -136,13 +136,13 @@ pub async fn acquire(state: &AppState, server_id: &str) -> Result<Arc<SftpSessio
     if let Some(existing) = cached_client(state, server_id, &session_id).await {
         return Ok(existing);
     }
-    let elevate_path = {
+    let elevation = {
         let sessions = state.sessions.lock().await;
         let Some(session) = sessions.get(server_id).cloned() else {
             return Err(SshError::session_not_found());
         };
         let entry = session.lock().await;
-        entry.elevation.files_path().map(str::to_string)
+        crate::ssh::elevate::snapshot(&entry.elevation)
     };
 
     let client = with_timeout(HANDSHAKE_TIMEOUT, "SFTP 握手超时", async {
@@ -150,14 +150,22 @@ pub async fn acquire(state: &AppState, server_id: &str) -> Result<Arc<SftpSessio
             .channel_open_session()
             .await
             .map_err(|error| SshError::sftp_failed(format!("打开 SFTP 通道失败：{error}")))?;
-        if let Some(path) = elevate_path {
-            let command = format!("sudo -n {}", super::path::shell_quote(&path));
+        if let Some(path) = elevation.files_path() {
+            let remote = elevation.sftp_command(path);
             channel
-                .exec(true, command.as_str())
+                .exec(true, remote.command.as_str())
                 .await
                 .map_err(|error| {
                     SshError::sftp_failed(format!("提权 SFTP 启动失败：{error}"))
                 })?;
+            if let Some(stdin) = remote.stdin.as_ref() {
+                channel
+                    .data_bytes(stdin.clone())
+                    .await
+                    .map_err(|error| {
+                        SshError::sftp_failed(format!("提权 SFTP 认证失败：{error}"))
+                    })?;
+            }
         } else {
             channel
                 .request_subsystem(true, "sftp")

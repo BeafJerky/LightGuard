@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { Server } from '../types';
 import { toSshError } from '../ssh';
 import { dockerApi, type DockerApi, type DockerCapabilities, type DockerOverview } from './api';
@@ -40,6 +40,13 @@ export function useDocker(server: Server, api: DockerApi = dockerApi) {
       if (!silent) loading.value = false;
     }
   }
+
+  watch(
+    () => server.elevation?.active ?? false,
+    (active, previous) => {
+      if (active !== previous) void load();
+    },
+  );
 
   return {
     api,

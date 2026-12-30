@@ -11,17 +11,17 @@ use crate::docker::dto::{
     DockerCapabilities, DockerContainer, DockerContainerDetail, DockerImage, DockerOverview,
     DockerProgress, DockerStatsSample, DockerSystemInput, DockerTerminalHandle,
     DockerTerminalInput, DockerWriteInput, DockerWriteResult, ImageUpdateStatus, RegistryConfig,
-    RegistrySearchItem, RegistryTags, SudoStatus,
+    RegistrySearchItem, RegistryTags,
 };
 use crate::docker::exec::{self, ExecOptions};
 use crate::docker::{export, image_ops, read};
-use crate::docker::state::DockerState;
 use crate::docker::system;
 use crate::docker::validate;
 use crate::docker::write;
 use crate::guard::GuardService;
 use crate::ssh::commands::{validate_server_id, validate_terminal_size};
 use crate::ssh::dto::TerminalEvent;
+use crate::ssh::elevate::Elevation;
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
 use crate::ssh::sftp::client;
@@ -37,14 +37,20 @@ pub(crate) async fn handle_for(
     client::session_handle(state, server_id).await
 }
 
+async fn docker_elevation(state: &AppState, server_id: &str) -> Elevation {
+    crate::ssh::session::elevation_of(state, server_id)
+        .await
+        .docker_elevation()
+}
+
 #[tauri::command]
 pub async fn docker_capabilities(
     state: State<'_, Arc<AppState>>,
     server_id: String,
 ) -> Result<DockerCapabilities, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::capabilities(&handle, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::capabilities(&handle, &elevation).await
 }
 
 #[tauri::command]
@@ -54,8 +60,8 @@ pub async fn docker_overview(
     include_df: Option<bool>,
 ) -> Result<DockerOverview, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::overview(&handle, include_df.unwrap_or(true), elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::overview(&handle, include_df.unwrap_or(true), &elevation).await
 }
 
 #[tauri::command]
@@ -64,8 +70,8 @@ pub async fn docker_containers(
     server_id: String,
 ) -> Result<Vec<DockerContainer>, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::containers(&handle, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::containers(&handle, &elevation).await
 }
 
 #[tauri::command]
@@ -76,8 +82,8 @@ pub async fn docker_container_detail(
 ) -> Result<DockerContainerDetail, SshError> {
     let container_id = validate::container_id(&container_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::container_detail(&handle, &container_id, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::container_detail(&handle, &container_id, &elevation).await
 }
 
 #[tauri::command]
@@ -86,8 +92,8 @@ pub async fn docker_stats(
     server_id: String,
 ) -> Result<Vec<DockerStatsSample>, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::stats(&handle, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::stats(&handle, &elevation).await
 }
 
 #[tauri::command]
@@ -96,8 +102,8 @@ pub async fn docker_images(
     server_id: String,
 ) -> Result<Vec<DockerImage>, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::images(&handle, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::images(&handle, &elevation).await
 }
 
 #[tauri::command]
@@ -109,8 +115,8 @@ pub async fn docker_registry_search(
 ) -> Result<Vec<RegistrySearchItem>, SshError> {
     let term = validate::search_term(&term)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::registry_search(&handle, &term, limit.unwrap_or(25), elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::registry_search(&handle, &term, limit.unwrap_or(25), &elevation).await
 }
 
 #[tauri::command]
@@ -120,8 +126,8 @@ pub async fn docker_registry_tags(
     repo: String,
 ) -> Result<RegistryTags, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::registry_tags(&handle, &repo, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::registry_tags(&handle, &repo, &elevation).await
 }
 
 
@@ -131,8 +137,8 @@ pub async fn docker_compose_projects(
     server_id: String,
 ) -> Result<Vec<crate::docker::dto::ComposeProject>, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::compose_projects(&handle, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::compose_projects(&handle, &elevation).await
 }
 
 #[tauri::command]
@@ -143,8 +149,8 @@ pub async fn docker_compose_logs(
     tail: Option<u32>,
 ) -> Result<String, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::compose_logs(&handle, &project, tail.unwrap_or(200), elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::compose_logs(&handle, &project, tail.unwrap_or(200), &elevation).await
 }
 
 #[tauri::command]
@@ -153,8 +159,8 @@ pub async fn docker_networks(
     server_id: String,
 ) -> Result<Vec<crate::docker::dto::DockerNetworkSummary>, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::networks(&handle, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::networks(&handle, &elevation).await
 }
 
 #[tauri::command]
@@ -163,8 +169,8 @@ pub async fn docker_volumes(
     server_id: String,
 ) -> Result<Vec<crate::docker::dto::DockerVolumeSummary>, SshError> {
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    read::volumes(&handle, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    read::volumes(&handle, &elevation).await
 }
 
 fn database(state: &State<'_, DbState>) -> Result<Arc<crate::db::Database>, SshError> {
@@ -191,9 +197,9 @@ pub async fn docker_write_execute(
     validate_server_id(&server_id)?;
     let db = database(&db_state)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
+    let elevation = docker_elevation(state.inner(), &server_id).await;
     let _write = guard.begin_write(&server_id)?;
-    let payload = write::prepare(&handle, &server_id, &input, elevated).await?;
+    let payload = write::prepare(&handle, &server_id, &input, &elevation).await?;
     if !matches!(payload.kind.as_str(), "image.import" | "image.build")
         && write::action_script(&payload).is_empty()
     {
@@ -232,76 +238,6 @@ pub fn docker_write_cancel(state: State<'_, Arc<AppState>>, server_id: String) -
     state.docker.cancel_pull(&server_id)
 }
 
-/// 命令级密码暂存：任何分支返回都会清零；成功时把字节所有权交给 `DockerState`。
-struct PendingSecret(Option<Vec<u8>>);
-
-impl PendingSecret {
-    fn as_deref(&self) -> Option<&[u8]> {
-        self.0.as_deref()
-    }
-
-    fn take(&mut self) -> Option<Vec<u8>> {
-        self.0.take()
-    }
-}
-
-impl Drop for PendingSecret {
-    fn drop(&mut self) {
-        if let Some(bytes) = self.0.as_mut() {
-            DockerState::wipe(bytes);
-        }
-    }
-}
-
-async fn auth_for(
-    handle: &russh::client::Handle<ClientHandler>,
-    state: &AppState,
-    server_id: &str,
-    password: Option<String>,
-) -> Result<PendingSecret, SshError> {
-    if let Some(password) = password {
-        let mut bytes = password.into_bytes();
-        if bytes.iter().all(u8::is_ascii_whitespace) {
-            DockerState::wipe(&mut bytes);
-            return Err(SshError::sudo_failed("密码不能为空"));
-        }
-        return Ok(PendingSecret(Some(bytes)));
-    }
-    if let Some(bytes) = state.docker.password_copy(server_id) {
-        return Ok(PendingSecret(Some(bytes)));
-    }
-    match state.docker.passwordless(server_id) {
-        Some(true) => return Ok(PendingSecret(None)),
-        Some(false) => return Err(SshError::sudo_required()),
-        None => {}
-    }
-    let status = system::probe(handle).await?;
-    state
-        .docker
-        .set_passwordless(server_id, status.passwordless);
-    if status.passwordless {
-        Ok(PendingSecret(None))
-    } else if status.available {
-        Err(SshError::sudo_required())
-    } else {
-        Err(SshError::sudo_failed("当前账号没有 sudo 权限"))
-    }
-}
-
-#[tauri::command]
-pub async fn docker_sudo_status(
-    state: State<'_, Arc<AppState>>,
-    server_id: String,
-) -> Result<SudoStatus, SshError> {
-    validate_server_id(&server_id)?;
-    let handle = handle_for(state.inner(), &server_id).await?;
-    let status = system::probe(&handle).await?;
-    state
-        .docker
-        .set_passwordless(&server_id, status.passwordless);
-    Ok(status)
-}
-
 #[tauri::command]
 pub async fn docker_registry_config(
     state: State<'_, Arc<AppState>>,
@@ -309,8 +245,8 @@ pub async fn docker_registry_config(
 ) -> Result<RegistryConfig, SshError> {
     validate_server_id(&server_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let secret = PendingSecret(state.docker.password_copy(&server_id));
-    system::registry_config(&handle, secret.as_deref()).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    system::registry_config(&handle, &elevation).await
 }
 
 #[tauri::command]
@@ -320,20 +256,18 @@ pub async fn docker_system_execute(
     db_state: State<'_, DbState>,
     server_id: String,
     input: DockerSystemInput,
-    password: Option<String>,
     on_event: tauri::ipc::Channel<DockerProgress>,
 ) -> Result<DockerWriteResult, SshError> {
     validate_server_id(&server_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let mut secret = auth_for(&handle, state.inner(), &server_id, password).await?;
-    if let Some(bytes) = secret.as_deref() {
-        if let Err(error) = system::verify_sudo(&handle, Some(bytes)).await {
-            state.docker.clear_password(&server_id);
-            return Err(error);
-        }
+    let elevation = crate::ssh::session::elevation_of(state.inner(), &server_id).await;
+    if !elevation.active() {
+        return Err(SshError::sudo_required());
     }
-    let passwordless = secret.as_deref().is_none();
-    let payload = system::prepare_payload(&handle, &server_id, &input, secret.as_deref()).await?;
+    if !elevation.docker_active() {
+        return Err(SshError::sudo_failed("当前会话未开启容器提权：未找到 docker 命令"));
+    }
+    let payload = system::prepare_payload(&handle, &server_id, &input, &elevation).await?;
     let db = database(&db_state)?;
     let _write = guard.begin_write(&server_id)?;
     let mut emit = |line: &str| {
@@ -341,34 +275,15 @@ pub async fn docker_system_execute(
             line: line.to_string(),
         });
     };
-    let result = system::execute(
+    system::execute(
         state.inner(),
         &db,
         &payload,
-        secret.as_deref(),
+        &elevation,
         crate::guard::write::SOURCE_SYSTEM,
         &mut emit,
     )
-    .await;
-    match result {
-        Ok(result) => {
-            if result.result == "success" {
-                if let Some(bytes) = secret.take() {
-                    state.docker.cache_password(&server_id, bytes);
-                }
-            } else {
-                state.docker.clear_password(&server_id);
-            }
-            state.docker.set_passwordless(&server_id, passwordless);
-            Ok(result)
-        }
-        Err(error) => {
-            if matches!(error.code, "SUDO_FAILED" | "SUDO_REQUIRED") {
-                state.docker.clear_password(&server_id);
-            }
-            Err(error)
-        }
-    }
+    .await
 }
 
 #[tauri::command]
@@ -382,7 +297,7 @@ pub async fn docker_container_logs(
     validate_server_id(&server_id)?;
     let container_id = validate::container_id(&container_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
+    let elevation = docker_elevation(state.inner(), &server_id).await;
     let cancel = state.docker.begin_logs(&server_id);
     let script = format!(
         "docker logs --tail {} -f {}",
@@ -397,7 +312,7 @@ pub async fn docker_container_logs(
             max_bytes: 4 * 1024 * 1024,
             stdin: None,
             cancel: Some(cancel),
-            elevated,
+            elevation: &elevation,
         },
         |line| {
             let _ = on_event.send(line.to_string());
@@ -427,9 +342,9 @@ pub async fn docker_container_files(
     let container_id = validate::container_id(&container_id)?;
     crate::docker::files::validate_path(&path)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    let shell = probe_shell(&handle, &container_id, elevated).await?;
-    crate::docker::files::list(&handle, &container_id, shell, &path, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    let shell = probe_shell(&handle, &container_id, &elevation).await?;
+    crate::docker::files::list(&handle, &container_id, shell, &path, &elevation).await
 }
 
 #[tauri::command]
@@ -443,9 +358,9 @@ pub async fn docker_container_file(
     let container_id = validate::container_id(&container_id)?;
     crate::docker::files::validate_path(&path)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    let shell = probe_shell(&handle, &container_id, elevated).await?;
-    crate::docker::files::read(&handle, &container_id, shell, &path, elevated).await
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    let shell = probe_shell(&handle, &container_id, &elevation).await?;
+    crate::docker::files::read(&handle, &container_id, shell, &path, &elevation).await
 }
 
 fn container_title(container_name: &str, server_name: &str) -> String {
@@ -482,7 +397,7 @@ pub async fn docker_container_export(
 pub(crate) async fn probe_shell(
     handle: &russh::client::Handle<crate::ssh::session::ClientHandler>,
     container_id: &str,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<&'static str, SshError> {
     for shell in ["/bin/sh", "/bin/bash"] {
         let script = format!(
@@ -498,7 +413,7 @@ pub(crate) async fn probe_shell(
                 max_bytes: 64 * 1024,
                 stdin: None,
                 cancel: None,
-                elevated,
+                elevation,
             },
             |_| {},
         )
@@ -523,7 +438,7 @@ pub async fn docker_container_terminal_open(
     let container_id = validate::container_id(&input.container_id)?;
 
     let handle = handle_for(state.inner(), &input.server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &input.server_id).await;
+    let elevation = docker_elevation(state.inner(), &input.server_id).await;
     {
         let terminals = state.terminals.lock().await;
         let count = terminals
@@ -548,7 +463,7 @@ pub async fn docker_container_terminal_open(
             max_bytes: 64 * 1024,
             stdin: None,
             cancel: None,
-            elevated,
+            elevation: &elevation,
         },
         |_| {},
     )
@@ -572,20 +487,17 @@ pub async fn docker_container_terminal_open(
         .unwrap_or_else(|| input.server_id.clone());
     let title = container_title(&name, &server_name);
 
-    let shell = probe_shell(&handle, &container_id, elevated).await?;
+    let shell = probe_shell(&handle, &container_id, &elevation).await?;
     let command = terminal::exec_command(&container_id, shell);
-    let command = if elevated {
-        format!("sudo -n {command}")
-    } else {
-        command
-    };
-    let (term, reader) = terminal::open_exec(
+    let remote = elevation.terminal_command_for(&command);
+    let (term, reader) = terminal::open_exec_input(
         &handle,
         &input.server_id,
         &title,
         input.cols,
         input.rows,
-        &command,
+        &remote.command,
+        remote.stdin.as_deref(),
     )
     .await?;
     let handle_out = DockerTerminalHandle {
@@ -623,8 +535,8 @@ pub async fn docker_image_export(
 ) -> Result<String, SshError> {
     validate_server_id(&server_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    let rows = read::images(&handle, elevated).await?;
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    let rows = read::images(&handle, &elevation).await?;
     let image = write::resolve_image(&image_id, &rows)
         .ok_or_else(|| SshError::docker_failed("镜像不存在或已变化"))?;
     let display = image_display(image);
@@ -648,8 +560,8 @@ pub async fn docker_image_update(
 ) -> Result<ImageUpdateStatus, SshError> {
     validate_server_id(&server_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
-    let rows = read::images(&handle, elevated).await?;
+    let elevation = docker_elevation(state.inner(), &server_id).await;
+    let rows = read::images(&handle, &elevation).await?;
     let image = write::resolve_image(&image_id, &rows)
         .ok_or_else(|| SshError::docker_failed("镜像不存在或已变化"))?;
     let reference = image
@@ -658,8 +570,8 @@ pub async fn docker_image_update(
         .filter(|_| !image.repo.is_empty())
         .map(|tag| format!("{}:{}", image.repo, tag))
         .ok_or_else(|| SshError::docker_failed("悬空镜像没有仓库标签，无法检测更新"))?;
-    let proxy = cli_proxy(state.inner(), &handle, &server_id).await;
-    image_ops::check_update(&handle, &reference, elevated, proxy.as_deref()).await
+    let proxy = cli_proxy(&handle, &elevation).await;
+    image_ops::check_update(&handle, &reference, &elevation, proxy.as_deref()).await
 }
 
 fn image_display(image: &DockerImage) -> String {
@@ -738,12 +650,10 @@ fn registry_credentials(
 /// CLI 侧的 registry 请求（login / manifest inspect）不会读取 daemon.json 的代理，
 /// 需要显式继承当前 daemon 代理；读取失败时退回直连，不阻塞操作。
 async fn cli_proxy(
-    state: &AppState,
     handle: &russh::client::Handle<ClientHandler>,
-    server_id: &str,
+    elevation: &Elevation,
 ) -> Option<String> {
-    let secret = PendingSecret(state.docker.password_copy(server_id));
-    let config = system::registry_config(handle, secret.as_deref()).await.ok()?;
+    let config = system::registry_config(handle, elevation).await.ok()?;
     let url = if !config.https_proxy.is_empty() {
         config.https_proxy
     } else {
@@ -808,9 +718,9 @@ pub async fn docker_registry_login(
     let db = database(&db_state)?;
     let _write = guard.begin_write(&server_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
+    let elevation = docker_elevation(state.inner(), &server_id).await;
     let started = Instant::now();
-    let proxy = cli_proxy(state.inner(), &handle, &server_id).await;
+    let proxy = cli_proxy(&handle, &elevation).await;
     let script = format!(
         "{}docker login {} --username {} --password-stdin",
         proxy_env(proxy.as_deref()),
@@ -831,12 +741,12 @@ pub async fn docker_registry_login(
             max_bytes: 1024 * 1024,
             stdin: Some(&secret),
             cancel: None,
-            elevated,
+            elevation: &elevation,
         },
         &mut emit,
     )
     .await;
-    DockerState::wipe(&mut secret);
+    crate::ssh::elevate::wipe(&mut secret);
     let (outcome, message) = match result {
         Ok(output) if output.code == Some(0) => ("success", "登录成功".to_string()),
         Ok(output) => {
@@ -895,7 +805,7 @@ pub async fn docker_registry_logout(
     let db = database(&db_state)?;
     let _write = guard.begin_write(&server_id)?;
     let handle = handle_for(state.inner(), &server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state.inner(), &server_id).await;
+    let elevation = docker_elevation(state.inner(), &server_id).await;
     let started = Instant::now();
     let script = format!("docker logout {}", shell_quote(&registry));
     let mut emit = |line: &str| {
@@ -911,7 +821,7 @@ pub async fn docker_registry_logout(
             max_bytes: 512 * 1024,
             stdin: None,
             cancel: None,
-            elevated,
+            elevation: &elevation,
         },
         &mut emit,
     )

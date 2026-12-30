@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::db::Database;
 use crate::docker::capability;
 use crate::docker::daemon::{self, DaemonPayload, DAEMON_PATH};
-use crate::docker::dto::{DockerSystemInput, DockerWriteResult, RegistryConfig, SudoStatus};
+use crate::docker::dto::{DockerSystemInput, DockerWriteResult, RegistryConfig};
 use crate::docker::exec::{self, ExecOptions, ExecOutput};
-use crate::docker::state::DockerState;
 use crate::docker::validate::{redact_url, sanitize_output};
 use crate::guard::write::{audit_lost_after_success, audit_write_failed, outcome_for, record};
+use crate::ssh::elevate::Elevation;
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
 use crate::ssh::sftp::client;
@@ -35,14 +35,6 @@ pub struct SystemPayload {
     /// 发起时的输入参数；服务操作存 `{ "active": bool }`，daemon 更新存原始合并输入。
     pub request: serde_json::Value,
 }
-
-pub const PROBE_SUDO_SCRIPT: &str = r#"if [ "$(id -u)" = "0" ]; then echo 'LG_SUDO=passwordless'; else
-  if command -v sudo >/dev/null 2>&1; then
-    if sudo -n true >/dev/null 2>&1; then echo 'LG_SUDO=passwordless'; else echo 'LG_SUDO=password'; fi
-  else
-    echo 'LG_SUDO=none'
-  fi
-fi"#;
 
 pub const SERVICE_STATE_SCRIPT: &str = "if command -v systemctl >/dev/null 2>&1; then systemctl is-active docker 2>/dev/null || true; elif service docker status >/dev/null 2>&1; then echo active; else echo inactive; fi";
 
@@ -79,45 +71,8 @@ pub fn parse_service_state(text: &str) -> bool {
     text.lines().any(|line| line.trim() == "active")
 }
 
-pub fn parse_probe(text: &str) -> SudoStatus {
-    match text
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("LG_SUDO="))
-        .unwrap_or("none")
-    {
-        "passwordless" => SudoStatus {
-            passwordless: true,
-            available: true,
-        },
-        "password" => SudoStatus {
-            passwordless: false,
-            available: true,
-        },
-        _ => SudoStatus {
-            passwordless: false,
-            available: false,
-        },
-    }
-}
-
-pub async fn probe(handle: &Handle<ClientHandler>) -> Result<SudoStatus, SshError> {
-    let output = exec::run(
-        handle,
-        PROBE_SUDO_SCRIPT,
-        ExecOptions {
-            timeout: Duration::from_secs(15),
-            max_bytes: 16 * 1024,
-            stdin: None,
-            cancel: None,
-            elevated: false,
-        },
-        |_| {},
-    )
-    .await?;
-    Ok(parse_probe(&output.stdout_text()))
-}
-
 pub async fn service_active(handle: &Handle<ClientHandler>) -> Result<bool, SshError> {
+    let inactive = Elevation::inactive();
     let output = exec::run(
         handle,
         SERVICE_STATE_SCRIPT,
@@ -126,7 +81,7 @@ pub async fn service_active(handle: &Handle<ClientHandler>) -> Result<bool, SshE
             max_bytes: 8 * 1024,
             stdin: None,
             cancel: None,
-            elevated: false,
+            elevation: &inactive,
         },
         |_| {},
     )
@@ -134,68 +89,21 @@ pub async fn service_active(handle: &Handle<ClientHandler>) -> Result<bool, SshE
     Ok(parse_service_state(&output.stdout_text()))
 }
 
-pub fn sudo_script(script: &str, with_password: bool) -> String {
-    let quoted = shell_quote(script);
-    if with_password {
-        format!("sudo -S -p '' sh -c {quoted}")
-    } else {
-        format!("sudo -n sh -c {quoted}")
-    }
-}
-
-fn password_str(password: Option<&[u8]>) -> Option<&str> {
-    password.and_then(|bytes| std::str::from_utf8(bytes).ok())
-}
-
-/// 任何退出码都原样返回；鉴权失败与操作失败由调用方区分。
+/// 系统级脚本直接复用会话提权状态；未提权时不应进入此路径。
 pub async fn run_sudo(
     handle: &Handle<ClientHandler>,
     script: &str,
-    password: Option<&[u8]>,
+    elevation: &Elevation,
     timeout: Duration,
 ) -> Result<ExecOutput, SshError> {
-    let mut stdin = Vec::new();
-    if let Some(bytes) = password {
-        stdin.extend_from_slice(bytes);
-        stdin.push(b'\n');
-    }
-    let command = sudo_script(script, password.is_some());
     let options = ExecOptions {
         timeout,
         max_bytes: 256 * 1024,
-        stdin: if stdin.is_empty() {
-            None
-        } else {
-            Some(stdin.as_slice())
-        },
+        stdin: None,
         cancel: None,
-        elevated: false,
+        elevation,
     };
-    let result = exec::run(handle, &command, options, |_| {}).await;
-    DockerState::wipe(&mut stdin);
-    result
-}
-
-/// 只识别 sudo 自身的拒绝：密码错误、需要密码、没有 sudo 权限。
-/// 其余失败属于脚本执行失败，交给 `failure_for`。
-pub fn auth_error(output: &ExecOutput) -> Option<SshError> {
-    if output.code == Some(0) {
-        return None;
-    }
-    let lower = output.stderr_text().to_ascii_lowercase();
-    if lower.contains("not in the sudoers") {
-        return Some(SshError::sudo_failed("当前账号没有 sudo 权限"));
-    }
-    if lower.contains("incorrect password")
-        || lower.contains("sorry, try again")
-        || lower.contains("no password was provided")
-    {
-        return Some(SshError::sudo_failed("sudo 密码错误"));
-    }
-    if lower.contains("a password is required") || lower.contains("a terminal is required") {
-        return Some(SshError::sudo_required());
-    }
-    None
+    exec::run(handle, script, options, |_| {}).await
 }
 
 /// dockerd 校验失败时会把配置里的代理/镜像地址原样回显，转发给用户前先抹掉其中的凭据。
@@ -238,10 +146,11 @@ fn redact_segment(segment: &str) -> String {
     )
 }
 
-pub fn failure_for(kind: &str, output: &ExecOutput, password: Option<&[u8]>) -> SshError {
-    let text = sanitize_output(&output.stderr_text(), password_str(password));
+pub fn failure_for(kind: &str, output: &ExecOutput, elevation: &Elevation) -> SshError {
+    let password = elevation.password_text();
+    let text = sanitize_output(&output.stderr_text(), password);
     let text = if text.is_empty() {
-        sanitize_output(&output.stdout_text(), password_str(password))
+        sanitize_output(&output.stdout_text(), password)
     } else {
         text
     };
@@ -272,30 +181,11 @@ pub fn failure_for(kind: &str, output: &ExecOutput, password: Option<&[u8]>) -> 
     }
 }
 
-pub async fn verify_sudo(
-    handle: &Handle<ClientHandler>,
-    password: Option<&[u8]>,
-) -> Result<(), SshError> {
-    let output = run_sudo(handle, "true", password, Duration::from_secs(20)).await?;
-    if output.code == Some(0) {
-        return Ok(());
-    }
-    if let Some(error) = auth_error(&output) {
-        return Err(error);
-    }
-    let text = sanitize_output(&output.stderr_text(), password_str(password));
-    Err(SshError::sudo_failed(if text.is_empty() {
-        "系统授权失败".to_string()
-    } else {
-        text
-    }))
-}
-
-/// 读取 daemon.json：先普通读取，被权限拒绝时再用 sudo；
+/// 读取 daemon.json：已提权时以 root 读取；未提权时普通读取，被拒绝则提示需要提权。
 /// 文件不存在返回 `None`，调用方按"将新建"处理。
 pub async fn read_daemon(
     handle: &Handle<ClientHandler>,
-    password: Option<&[u8]>,
+    elevation: &Elevation,
 ) -> Result<Option<String>, SshError> {
     let script = format!(
         "if [ -f {path} ]; then cat {path}; else printf '__LG_MISSING__'; fi",
@@ -305,11 +195,11 @@ pub async fn read_daemon(
         handle,
         &script,
         ExecOptions {
-            timeout: Duration::from_secs(15),
+            timeout: Duration::from_secs(20),
             max_bytes: 256 * 1024,
             stdin: None,
             cancel: None,
-            elevated: false,
+            elevation,
         },
         |_| {},
     )
@@ -317,14 +207,15 @@ pub async fn read_daemon(
     if output.code == Some(0) {
         return Ok(daemon_text(&output.stdout_text()));
     }
-    let output = run_sudo(handle, &script, password, Duration::from_secs(20)).await?;
-    if let Some(error) = auth_error(&output) {
-        return Err(error);
+    let lower = format!("{} {}", output.stdout_text(), output.stderr_text()).to_ascii_lowercase();
+    if lower.contains("permission denied") || lower.contains("a password is required") {
+        return Err(if elevation.active() {
+            SshError::sudo_failed("无法读取 daemon.json")
+        } else {
+            SshError::sudo_required()
+        });
     }
-    if output.code != Some(0) {
-        return Err(SshError::sudo_failed("无法读取 daemon.json"));
-    }
-    Ok(daemon_text(&output.stdout_text()))
+    Err(SshError::sudo_failed("无法读取 daemon.json"))
 }
 
 fn daemon_text(stdout: &str) -> Option<String> {
@@ -338,10 +229,10 @@ fn daemon_text(stdout: &str) -> Option<String> {
 
 pub async fn registry_config(
     handle: &Handle<ClientHandler>,
-    password: Option<&[u8]>,
+    elevation: &Elevation,
 ) -> Result<RegistryConfig, SshError> {
-    let capabilities = capability::detect(handle, false).await?;
-    match read_daemon(handle, password).await {
+    let capabilities = capability::detect(handle, elevation).await?;
+    match read_daemon(handle, elevation).await {
         Ok(text) => Ok(parse_registry(
             text.as_deref(),
             capabilities.proxy_supported,
@@ -451,11 +342,11 @@ pub async fn prepare_payload(
     handle: &Handle<ClientHandler>,
     server_id: &str,
     input: &DockerSystemInput,
-    password: Option<&[u8]>,
+    elevation: &Elevation,
 ) -> Result<SystemPayload, SshError> {
     match input.kind.as_str() {
         "service.start" | "service.stop" => {
-            let capabilities = capability::detect(handle, false).await?;
+            let capabilities = capability::detect(handle, elevation).await?;
             if !capabilities.installed {
                 return Err(SshError::docker_unavailable("未安装 Docker"));
             }
@@ -480,13 +371,13 @@ pub async fn prepare_payload(
         "daemon.update" => {
             let daemon_payload: DaemonPayload = serde_json::from_value(input.payload.clone())
                 .map_err(|error| SshError::daemon_invalid(format!("参数格式错误：{error}")))?;
-            let current = read_daemon(handle, password).await?;
+            let current = read_daemon(handle, elevation).await?;
             let merged = daemon::merge(current.as_deref().unwrap_or(""), &daemon_payload)?;
             if merged.changed.is_empty() {
                 return Err(SshError::docker_failed("配置没有变化"));
             }
             if merged.proxy_changed {
-                let capabilities = capability::detect(handle, false).await?;
+                let capabilities = capability::detect(handle, elevation).await?;
                 if !capabilities.proxy_supported {
                     return Err(SshError::docker_failed(
                         "当前 Docker 版本不支持代理配置（需要 23 及以上）",
@@ -515,7 +406,7 @@ struct Plan {
 async fn prepare(
     handle: &Handle<ClientHandler>,
     payload: &SystemPayload,
-    password: Option<&[u8]>,
+    elevation: &Elevation,
     on_line: &mut (dyn FnMut(&str) + Send),
 ) -> Result<Plan, SshError> {
     match payload.kind.as_str() {
@@ -528,7 +419,7 @@ async fn prepare(
             if service_active(handle).await? != expected {
                 return Err(SshError::docker_failed("服务状态已变化，请刷新后重试"));
             }
-            on_line("正在请求系统授权…");
+            on_line("正在执行系统操作…");
             Ok(Plan {
                 script: service_action(if payload.kind == "service.start" {
                     "start"
@@ -541,7 +432,7 @@ async fn prepare(
         "daemon.update" => {
             let daemon_payload: DaemonPayload = serde_json::from_value(payload.request.clone())
                 .map_err(|error| SshError::daemon_invalid(format!("参数格式错误：{error}")))?;
-            let current = read_daemon(handle, password).await?;
+            let current = read_daemon(handle, elevation).await?;
             let merged = daemon::merge(current.as_deref().unwrap_or(""), &daemon_payload)?;
             if merged.changed.is_empty() {
                 return Err(SshError::docker_failed("配置没有变化"));
@@ -561,13 +452,13 @@ async fn finish(
     handle: &Handle<ClientHandler>,
     payload: &SystemPayload,
     plan: &Plan,
-    password: Option<&[u8]>,
+    elevation: &Elevation,
     on_line: &mut (dyn FnMut(&str) + Send),
 ) -> Result<(), SshError> {
     match payload.kind.as_str() {
         "service.start" => {
             on_line("正在等待 Docker 服务就绪…");
-            if wait_health(handle, Duration::from_secs(30)).await {
+            if wait_health(handle, elevation, Duration::from_secs(30)).await {
                 Ok(())
             } else {
                 Err(SshError::docker_failed("Docker 服务启动后未能就绪"))
@@ -583,12 +474,12 @@ async fn finish(
         }
         "daemon.update" => {
             on_line("正在等待 Docker 服务重启…");
-            if wait_health(handle, Duration::from_secs(30)).await {
+            if wait_health(handle, elevation, Duration::from_secs(30)).await {
                 return Ok(());
             }
             let confirmed = if let Some(backup) = plan.backup.as_deref() {
                 on_line("新配置未能启动 Docker，正在恢复原配置…");
-                restore(handle, backup, password).await
+                restore(handle, backup, elevation).await
             } else {
                 false
             };
@@ -598,7 +489,11 @@ async fn finish(
     }
 }
 
-pub async fn wait_health(handle: &Handle<ClientHandler>, timeout: Duration) -> bool {
+pub async fn wait_health(
+    handle: &Handle<ClientHandler>,
+    elevation: &Elevation,
+    timeout: Duration,
+) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
         let probe = exec::run(
@@ -609,7 +504,7 @@ pub async fn wait_health(handle: &Handle<ClientHandler>, timeout: Duration) -> b
                 max_bytes: 8 * 1024,
                 stdin: None,
                 cancel: None,
-                elevated: false,
+                elevation,
             },
             |_| {},
         )
@@ -635,18 +530,18 @@ async fn wait_service(handle: &Handle<ClientHandler>, expected: bool, timeout: D
 
 /// 只有回滚脚本成功退出、且回滚后的健康检查通过，才算"已恢复"；
 /// 否则调用方必须如实说明恢复未获确认。
-async fn restore(handle: &Handle<ClientHandler>, backup: &str, password: Option<&[u8]>) -> bool {
+async fn restore(handle: &Handle<ClientHandler>, backup: &str, elevation: &Elevation) -> bool {
     let output = run_sudo(
         handle,
         &restore_script(backup),
-        password,
+        elevation,
         Duration::from_secs(120),
     )
     .await;
     if !matches!(output, Ok(ref output) if output.code == Some(0)) {
         return false;
     }
-    wait_health(handle, Duration::from_secs(30)).await
+    wait_health(handle, elevation, Duration::from_secs(30)).await
 }
 
 /// 回滚结果决定错误文案：未确认时不能说"已恢复"。
@@ -672,20 +567,20 @@ pub(crate) async fn execute(
     state: &AppState,
     db: &Database,
     payload: &SystemPayload,
-    password: Option<&[u8]>,
+    elevation: &Elevation,
     permit_source: &str,
     on_line: &mut (dyn FnMut(&str) + Send),
 ) -> Result<DockerWriteResult, SshError> {
     let started = Instant::now();
     let handle = client::session_handle(state, &payload.server_id).await?;
-    let plan = prepare(&handle, payload, password, on_line).await?;
+    let plan = prepare(&handle, payload, elevation, on_line).await?;
     let verb = verb_for(&payload.kind);
     // 连接在命令收尾前断开时命令可能已经跑完，按"结果未知"记账。
     let mut unknown = false;
     let outcome = match run_sudo(
         &handle,
         &plan.script,
-        password,
+        elevation,
         if payload.kind == "daemon.update" {
             Duration::from_secs(180)
         } else {
@@ -695,17 +590,13 @@ pub(crate) async fn execute(
     .await
     {
         Ok(output) => {
-            // 鉴权失败说明命令没有执行，返回错误且不落审计。
-            if let Some(error) = auth_error(&output) {
-                return Err(error);
-            }
             match outcome_kind(output.code, output.canceled) {
-                "success" => finish(&handle, payload, &plan, password, on_line).await,
+                "success" => finish(&handle, payload, &plan, elevation, on_line).await,
                 "unknown" => {
                     unknown = true;
                     Err(SshError::docker_failed("连接在命令收尾前断开，结果未知"))
                 }
-                _ => Err(failure_for(&payload.kind, &output, password)),
+                _ => Err(failure_for(&payload.kind, &output, elevation)),
             }
         }
         // 连接中断发生在执行途中：按"结果未知"落审计。
@@ -930,7 +821,7 @@ mod tests {
         let error = failure_for(
             "daemon.update",
             &output("", "dockerd: invalid proxy http://u:p@proxy:3128", Some(3)),
-            None,
+            &Elevation::inactive(),
         );
         assert!(error.message.contains("http://***@proxy:3128"));
         assert!(!error.message.contains("u:p@"));
@@ -942,7 +833,7 @@ mod tests {
                 "unable to configure the Docker daemon with file /etc/docker/daemon.json",
                 Some(3),
             ),
-            None,
+            &Elevation::inactive(),
         );
         assert!(path.message.contains("/etc/docker/daemon.json"));
 
@@ -962,23 +853,6 @@ mod tests {
     }
 
     #[test]
-    fn auth_errors_are_recognized_without_leaking_the_password() {
-        let wrong = output("", "[sudo] password for admin: Sorry, try again.", Some(1));
-        let error = auth_error(&wrong).unwrap();
-        assert_eq!(error.code, "SUDO_FAILED");
-        assert!(!error.message.contains("s3cret"));
-
-        let missing = output("", "sudo: a password is required", Some(1));
-        assert_eq!(auth_error(&missing).unwrap().code, "SUDO_REQUIRED");
-
-        let denied = output("", "admin is not in the sudoers file.", Some(1));
-        assert_eq!(auth_error(&denied).unwrap().code, "SUDO_FAILED");
-
-        assert!(auth_error(&output("", "", Some(0))).is_none());
-        assert!(auth_error(&output("", "Failed to start docker.service", Some(1))).is_none());
-    }
-
-    #[test]
     fn daemon_failures_map_to_config_errors() {
         let invalid = output(
             "",
@@ -986,25 +860,25 @@ mod tests {
             Some(3),
         );
         assert_eq!(
-            failure_for("daemon.update", &invalid, None).code,
+            failure_for("daemon.update", &invalid, &Elevation::inactive()).code,
             "DAEMON_INVALID"
         );
 
         let restored = output("", "LG_RESTORED", Some(4));
-        let error = failure_for("daemon.update", &restored, None);
+        let error = failure_for("daemon.update", &restored, &Elevation::inactive());
         assert_eq!(error.code, "DAEMON_INVALID");
         assert!(error.message.contains("已恢复"));
 
         // 回滚时写回备份失败：不能声称已恢复。
         let restore_failed = output("", "LG_RESTORE_FAILED", Some(5));
-        let error = failure_for("daemon.update", &restore_failed, None);
+        let error = failure_for("daemon.update", &restore_failed, &Elevation::inactive());
         assert_eq!(error.code, "DAEMON_INVALID");
         assert!(!error.message.contains("已恢复"));
         assert!(error.message.contains("未获确认"));
 
         let service = output("", "Failed to start docker.service", Some(1));
         assert_eq!(
-            failure_for("service.start", &service, None).code,
+            failure_for("service.start", &service, &Elevation::inactive()).code,
             "DOCKER_FAILED"
         );
     }
@@ -1054,38 +928,6 @@ mod tests {
         assert!(!params.contains("u:p"));
         assert!(!params.contains("proxy:3128"));
         assert!(params.contains("proxies.http-proxy"));
-    }
-
-    #[test]
-    fn probe_lines_map_to_sudo_status() {
-        assert_eq!(
-            parse_probe("LG_SUDO=passwordless\n"),
-            SudoStatus {
-                passwordless: true,
-                available: true
-            }
-        );
-        assert_eq!(
-            parse_probe("LG_SUDO=password\n"),
-            SudoStatus {
-                passwordless: false,
-                available: true
-            }
-        );
-        assert_eq!(
-            parse_probe("LG_SUDO=none\n"),
-            SudoStatus {
-                passwordless: false,
-                available: false
-            }
-        );
-        assert_eq!(
-            parse_probe(""),
-            SudoStatus {
-                passwordless: false,
-                available: false
-            }
-        );
     }
 
     #[test]

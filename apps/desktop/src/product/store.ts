@@ -51,6 +51,7 @@ import type {
   LogSource,
   PersistedServer,
   PersistedState,
+  ElevateStatus,
   Server,
   ServerDraft,
   ThemeChoices,
@@ -249,6 +250,12 @@ function loadState(): PersistedState | null {
 export const state = reactive<PersistedState>(loadState() ?? seedState());
 
 export const findServer = (id: string) => state.servers.find((server) => server.id === id);
+
+/** 提权状态只属于当前 SSH 会话，不写入持久化存储。 */
+export function setServerElevation(id: string, elevation: ElevateStatus | null) {
+  const server = findServer(id);
+  if (server) server.elevation = elevation;
+}
 
 export const fleet = computed(() => {
   const total = state.servers.length;
@@ -540,7 +547,6 @@ export async function connectAndAdd(
     passphrase: passphrase || undefined,
     remember: options.remember,
     verifyHostKey: options.verifyHostKey,
-    elevate: draft.elevate,
   });
   const server = newServer({ serverId, draft, auth }, result);
   state.servers.push(server);
@@ -626,7 +632,6 @@ export async function retryServer(id: string): Promise<Server | null> {
       port: server.port,
       user: server.user,
       verifyHostKey: state.settings.hostKey,
-      elevate: server.elevate,
     });
     markConnected(server, result);
     applySnapshot(server, result.snapshot);
@@ -684,7 +689,6 @@ export async function updateCredentials(
       passphrase: passphrase || undefined,
       remember: true,
       verifyHostKey: state.settings.hostKey,
-      elevate: server.elevate,
     });
     markConnected(server, result);
     applySnapshot(server, result.snapshot);
@@ -724,7 +728,6 @@ export interface ServerEditPatch {
   role: string;
   tags: string[];
   note: string;
-  elevate?: import('./types').ElevateConfig;
 }
 
 export interface ServerEditResult {
@@ -748,7 +751,6 @@ export async function editServer(id: string, patch: ServerEditPatch): Promise<Se
   server.role = patch.role;
   server.tags = patch.tags;
   server.note = patch.note;
-  if (patch.elevate) server.elevate = patch.elevate;
 
   if (!connectionChanged) {
     addLog({ serverId: id, action: '编辑服务器', status: 'success' });
@@ -790,7 +792,6 @@ export async function editServer(id: string, patch: ServerEditPatch): Promise<Se
       port: server.port,
       user: server.user,
       verifyHostKey: state.settings.hostKey,
-      elevate: server.elevate,
     });
     markConnected(server, result);
     applySnapshot(server, result.snapshot);
@@ -845,6 +846,7 @@ export async function disconnectServer(id: string) {
   server.startedAt = '';
   server.hostKeyState = '';
   server.encryption = null;
+  server.elevation = null;
   persistNow();
 }
 
@@ -917,6 +919,7 @@ function onStatusEvent(event: StatusEvent) {
       hint: '请重新连接该服务器。',
     };
     server.sessionId = '';
+    server.elevation = null;
   } else if (event.state === 'auth-failed') {
     server.status = 'error';
     server.needsAuth = true;

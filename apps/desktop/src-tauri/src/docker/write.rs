@@ -183,6 +183,7 @@ use crate::docker::image_ops;
 use crate::docker::read::{self, classify};
 use crate::docker::{parse, validate};
 use crate::guard::write::{audit_lost_after_success, audit_write_failed, outcome_for, record};
+use crate::ssh::elevate::Elevation;
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
 use crate::ssh::sftp::client;
@@ -272,7 +273,7 @@ pub async fn prepare(
     handle: &Handle<ClientHandler>,
     server_id: &str,
     input: &DockerWriteInput,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<WritePayload, SshError> {
     let (display, target, extra) = match input.kind.as_str() {
         "container.start" | "container.stop" | "container.restart" | "container.remove" => {
@@ -285,7 +286,7 @@ pub async fn prepare(
                     max_bytes: 4 * 1024 * 1024,
                     stdin: None,
                     cancel: None,
-                    elevated,
+                    elevation,
                 },
                 |_| {},
             )
@@ -314,7 +315,7 @@ pub async fn prepare(
         }
         "container.create" => {
             let spec = parse_create_spec(input)?;
-            let images = read::images(handle, elevated).await?;
+            let images = read::images(handle, elevation).await?;
             let image = images
                 .iter()
                 .find(|image| {
@@ -328,7 +329,7 @@ pub async fn prepare(
                 })
                 .ok_or_else(|| SshError::docker_failed("本地镜像不存在，请先拉取镜像"))?;
             if let Some(name) = &spec.name {
-                let containers = read::containers(handle, elevated).await?;
+                let containers = read::containers(handle, elevation).await?;
                 if containers.iter().any(|row| &row.name == name) {
                     return Err(SshError::docker_failed("容器名已存在"));
                 }
@@ -352,7 +353,7 @@ pub async fn prepare(
         }
         "image.push" => {
             let reference = validate::image_reference(&input.target)?;
-            let rows = read::images(handle, elevated).await?;
+            let rows = read::images(handle, elevation).await?;
             if resolve_image(&reference, &rows).is_none() {
                 return Err(SshError::docker_failed("镜像不存在或已变化"));
             }
@@ -410,7 +411,7 @@ pub async fn prepare(
                     max_bytes: 4 * 1024 * 1024,
                     stdin: None,
                     cancel: None,
-                    elevated,
+                    elevation,
                 },
                 |_| {},
             )
@@ -425,7 +426,7 @@ pub async fn prepare(
         }
         "compose.start" | "compose.stop" => {
             let name = validate::docker_name(&input.target, "Compose 项目名")?;
-            let projects = read::compose_projects(handle, elevated).await?;
+            let projects = read::compose_projects(handle, elevation).await?;
             let project = projects
                 .iter()
                 .find(|project| project.name == name)
@@ -449,7 +450,7 @@ pub async fn prepare(
                     .and_then(|value| value.as_str())
                     .unwrap_or("bridge"),
             )?;
-            let rows = read::networks(handle, elevated).await?;
+            let rows = read::networks(handle, elevation).await?;
             if rows.iter().any(|row| row.name == name) {
                 return Err(SshError::docker_failed("网络已存在"));
             }
@@ -461,7 +462,7 @@ pub async fn prepare(
         }
         "network.remove" => {
             let name = validate::docker_name(&input.target, "网络名")?;
-            let rows = read::networks(handle, elevated).await?;
+            let rows = read::networks(handle, elevation).await?;
             let row = rows
                 .iter()
                 .find(|row| row.name == name)
@@ -481,7 +482,7 @@ pub async fn prepare(
         ),
         "volume.create" => {
             let name = validate::docker_name(&input.target, "数据卷名")?;
-            let rows = read::volumes(handle, elevated).await?;
+            let rows = read::volumes(handle, elevation).await?;
             if rows.iter().any(|row| row.name == name) {
                 return Err(SshError::docker_failed("数据卷已存在"));
             }
@@ -489,7 +490,7 @@ pub async fn prepare(
         }
         "volume.remove" => {
             let name = validate::docker_name(&input.target, "数据卷名")?;
-            let rows = read::volumes(handle, elevated).await?;
+            let rows = read::volumes(handle, elevation).await?;
             let row = rows
                 .iter()
                 .find(|row| row.name == name)
@@ -697,9 +698,11 @@ pub(crate) async fn execute(
         .server_name(&payload.server_id)
         .unwrap_or_else(|_| payload.server_id.clone());
     let handle = client::session_handle(state, &payload.server_id).await?;
-    let elevated = crate::ssh::session::docker_elevated(state, &payload.server_id).await;
+    let elevation = crate::ssh::session::elevation_of(state, &payload.server_id)
+        .await
+        .docker_elevation();
     // 准备与执行之间目标可能已经变化：先按实时状态重校验，再决定发不发命令。
-    verify_target(&handle, payload, elevated).await?;
+    verify_target(&handle, payload, &elevation).await?;
     // 导入/构建先把本地归档传到远端 /tmp；上传失败也要落一条失败审计。
     let prepared = match payload.kind.as_str() {
         "image.import" => {
@@ -766,7 +769,7 @@ pub(crate) async fn execute(
             },
             stdin: None,
             cancel,
-            elevated,
+            elevation: &elevation,
         },
         on_line,
     )
@@ -890,7 +893,7 @@ pub(crate) async fn execute(
 async fn verify_target(
     handle: &Handle<ClientHandler>,
     payload: &WritePayload,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<(), SshError> {
     // 拉取不针对任何已存在的本地对象；导入/构建/清理的目标由命令自身决定。
     if matches!(
@@ -921,7 +924,7 @@ async fn verify_target(
                 max_bytes: 64 * 1024,
                 stdin: None,
                 cancel: None,
-                elevated,
+                elevation,
             },
             |_| {},
         )
@@ -950,7 +953,7 @@ async fn verify_target(
             max_bytes: 4 * 1024 * 1024,
             stdin: None,
             cancel: None,
-            elevated,
+            elevation,
         },
         |_| {},
     )

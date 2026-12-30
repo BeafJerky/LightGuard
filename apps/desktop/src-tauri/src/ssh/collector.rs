@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 use super::dto::{DiskInfo, InterfaceInfo, ProcessInfo, ServerSnapshot};
+use super::elevate::Elevation;
 use super::error::SshError;
 use super::session::{now_iso, ClientHandler};
-use super::sftp::path::shell_quote;
 
 pub const COLLECT_SCRIPT: &str = r#"LC_ALL=C; export LC_ALL
 echo '###LG:meta###'
@@ -78,22 +78,28 @@ impl CollectorState {
 pub async fn collect(
     handle: &russh::client::Handle<ClientHandler>,
     state: &mut CollectorState,
-    elevated: bool,
+    elevation: &Elevation,
 ) -> Result<ServerSnapshot, SshError> {
     let script = format!("export LC_ALL=C; {COLLECT_SCRIPT}");
-    let command = if elevated {
-        format!("sudo -n sh -c {}", shell_quote(&script))
-    } else {
-        format!("LC_ALL=C sh -c {}", shell_quote(COLLECT_SCRIPT))
-    };
+    let remote = elevation.wrap(&script);
     let mut channel = handle
         .channel_open_session()
         .await
         .map_err(|error| SshError::collect(error.to_string()))?;
     channel
-        .exec(true, command)
+        .exec(true, remote.command.clone())
         .await
         .map_err(|error| SshError::collect(error.to_string()))?;
+    if let Some(stdin) = remote.stdin.as_ref() {
+        channel
+            .data_bytes(stdin.clone())
+            .await
+            .map_err(|error| SshError::collect(error.to_string()))?;
+        channel
+            .eof()
+            .await
+            .map_err(|error| SshError::collect(error.to_string()))?;
+    }
 
     let read = async {
         let mut output = Vec::new();

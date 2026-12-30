@@ -1,9 +1,27 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DockerApi, DockerWriteResult } from './api';
+const elevation = vi.hoisted(() => ({
+  ensureSudoElevation: vi.fn(),
+}));
+
+vi.mock('../sudoElevation', () => ({
+  ensureSudoElevation: elevation.ensureSudoElevation,
+}));
+
 import { useDockerSystem, useDockerWrite } from './useDockerAction';
 
 function result(patch: Partial<DockerWriteResult> = {}): DockerWriteResult {
   return { auditId: 7, target: 'shop-web-1', result: 'success', message: '已完成', ...patch };
+}
+
+function elevated(docker = true) {
+  return {
+    active: true,
+    passwordless: false,
+    files: true,
+    docker,
+    reasons: docker ? [] : ['未找到 docker 命令，容器操作不提权'],
+  };
 }
 
 function api(overrides: Partial<DockerApi> = {}): DockerApi {
@@ -20,7 +38,6 @@ function api(overrides: Partial<DockerApi> = {}): DockerApi {
     writeExecute: vi.fn(),
     writeCancel: vi.fn(),
     systemExecute: vi.fn(),
-    sudoStatus: vi.fn(),
     openContainerTerminal: vi.fn(),
     ...overrides,
   } as unknown as DockerApi;
@@ -131,37 +148,83 @@ describe('use docker write', () => {
 });
 
 describe('use docker system', () => {
-  it('opens the sudo dialog when a system write needs authorization', async () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('retries automatically after the session elevation succeeds', async () => {
+    const fake = api();
+    vi.mocked(fake.systemExecute)
+      .mockRejectedValueOnce({ code: 'SUDO_REQUIRED', message: '需要 sudo 密码', hint: '' })
+      .mockResolvedValueOnce(result({ message: '停止 Docker 服务成功' }));
+    elevation.ensureSudoElevation.mockResolvedValueOnce(elevated());
+    const hook = useDockerSystem({ id: 'srv_1' } as never, fake);
+
+    const outcome = await hook.run({ kind: 'service.stop', payload: {} });
+
+    expect(outcome?.result).toBe('success');
+    expect(elevation.ensureSudoElevation).toHaveBeenCalledWith(
+      'srv_1',
+      '该操作需要服务器账号的 sudo 权限，输入密码后将继续。',
+    );
+    expect(fake.systemExecute).toHaveBeenCalledTimes(2);
+    expect(fake.systemExecute).toHaveBeenLastCalledWith(
+      'srv_1',
+      { kind: 'service.stop', payload: {} },
+      expect.any(Function),
+    );
+    expect(hook.done.value?.message).toBe('停止 Docker 服务成功');
+    expect(hook.sudoPending.value).toBe(false);
+  });
+
+  it('reports a canceled elevation without retrying the system command', async () => {
     const fake = api();
     vi.mocked(fake.systemExecute).mockRejectedValue({
       code: 'SUDO_REQUIRED',
       message: '需要 sudo 密码',
       hint: '',
     });
+    elevation.ensureSudoElevation.mockResolvedValueOnce(null);
     const hook = useDockerSystem({ id: 'srv_1' } as never, fake);
 
     expect(await hook.run({ kind: 'service.stop', payload: {} })).toBeNull();
-    expect(hook.authOpen.value).toBe(true);
-    expect(hook.failures.value).toBe(0);
+    expect(hook.error.value).toBe('已取消 sudo 提权');
+    expect(fake.systemExecute).toHaveBeenCalledTimes(1);
+    expect(hook.sudoPending.value).toBe(false);
   });
 
-  it('closes the sudo dialog after three failed passwords', async () => {
+  it('stops when the elevated session still lacks the docker capability', async () => {
     const fake = api();
-    vi.mocked(fake.systemExecute)
-      .mockRejectedValueOnce({ code: 'SUDO_REQUIRED', message: '需要 sudo 密码', hint: '' })
-      .mockRejectedValue({ code: 'SUDO_FAILED', message: '密码错误', hint: '' });
+    vi.mocked(fake.systemExecute).mockRejectedValueOnce({
+      code: 'SUDO_REQUIRED',
+      message: '需要 sudo 密码',
+      hint: '',
+    });
+    elevation.ensureSudoElevation.mockResolvedValueOnce(elevated(false));
     const hook = useDockerSystem({ id: 'srv_1' } as never, fake);
 
-    await hook.run({ kind: 'service.stop', payload: {} });
-    expect(hook.authOpen.value).toBe(true);
-    expect(hook.failures.value).toBe(0);
+    expect(await hook.run({ kind: 'service.stop', payload: {} })).toBeNull();
+    expect(hook.error.value).toContain('未找到 docker 命令');
+    expect(fake.systemExecute).toHaveBeenCalledTimes(1);
+  });
 
-    expect(await hook.submit('bad')).toBe(false);
-    expect(await hook.submit('bad')).toBe(false);
-    expect(await hook.submit('bad')).toBe(false);
-    expect(hook.authOpen.value).toBe(false);
-    expect(hook.error.value).toContain('连续 3 次');
-    expect(hook.failures.value).toBe(0);
+  it('surfaces elevation failures instead of leaving the dialog silent', async () => {
+    const fake = api();
+    vi.mocked(fake.systemExecute).mockRejectedValue({
+      code: 'SUDO_REQUIRED',
+      message: '需要 sudo 密码',
+      hint: '',
+    });
+    elevation.ensureSudoElevation.mockRejectedValueOnce({
+      code: 'SUDO_FAILED',
+      message: '当前账号没有 sudo 权限',
+      hint: '',
+    });
+    const hook = useDockerSystem({ id: 'srv_1' } as never, fake);
+
+    expect(await hook.run({ kind: 'service.stop', payload: {} })).toBeNull();
+    expect(hook.error.value).toContain('没有 sudo 权限');
+    expect(fake.systemExecute).toHaveBeenCalledTimes(1);
   });
 
   it('surfaces a permission denial instead of leaving the dialog silent', async () => {
@@ -175,7 +238,7 @@ describe('use docker system', () => {
 
     expect(await hook.run({ kind: 'service.stop', payload: {} })).toBeNull();
     expect(hook.error.value).toContain('没有 sudo 权限');
-    expect(hook.authOpen.value).toBe(false);
+    expect(elevation.ensureSudoElevation).not.toHaveBeenCalled();
   });
 
   it('exposes the terminal error code and clears it on success and close', async () => {
@@ -197,25 +260,5 @@ describe('use docker system', () => {
     expect(hook.errorCode.value).toBe('DAEMON_INVALID');
     hook.close();
     expect(hook.errorCode.value).toBe('');
-  });
-
-  it('closes the sudo dialog after a successful password submit', async () => {
-    const fake = api();
-    vi.mocked(fake.systemExecute)
-      .mockRejectedValueOnce({ code: 'SUDO_REQUIRED', message: '需要 sudo 密码', hint: '' })
-      .mockResolvedValueOnce(result({ message: '停止 Docker 服务成功' }));
-    const hook = useDockerSystem({ id: 'srv_1' } as never, fake);
-
-    await hook.run({ kind: 'service.stop', payload: {} });
-    expect(hook.authOpen.value).toBe(true);
-    expect(await hook.submit('secret')).toBe(true);
-    expect(hook.authOpen.value).toBe(false);
-    expect(hook.done.value?.result).toBe('success');
-    expect(fake.systemExecute).toHaveBeenLastCalledWith(
-      'srv_1',
-      { kind: 'service.stop', payload: {} },
-      'secret',
-      expect.any(Function),
-    );
   });
 });

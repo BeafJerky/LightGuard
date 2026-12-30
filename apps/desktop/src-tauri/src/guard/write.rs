@@ -155,10 +155,7 @@ pub async fn execute_upload_dir(
         Ok(_) => {}
     }
     let handle = client::session_handle(state, server_id).await?;
-    let elevated = crate::ssh::session::elevation_of(state, server_id)
-        .await
-        .files_path()
-        .is_some();
+    let elevation = crate::ssh::session::elevation_of(state, server_id).await;
     let extract = format!(
         "tar -C {} -xzf {} {}",
         crate::ssh::sftp::path::shell_quote(dir),
@@ -170,7 +167,7 @@ pub async fn execute_upload_dir(
         &extract,
         std::time::Duration::from_secs(120),
         64 * 1024,
-        elevated,
+        &elevation,
     )
     .await;
     let _ = client.remove_file(&tmp).await;
@@ -220,10 +217,7 @@ pub async fn rollback_upload_dir(
 ) -> Result<WriteResult, SshError> {
     let started = Instant::now();
     let handle = client::session_handle(state, server_id).await?;
-    let elevated = crate::ssh::session::elevation_of(state, server_id)
-        .await
-        .files_path()
-        .is_some();
+    let elevation = crate::ssh::session::elevation_of(state, server_id).await;
     for name in new_top_level {
         let target = join_target(dir, name)?;
         let script = format!(
@@ -235,7 +229,7 @@ pub async fn rollback_upload_dir(
             &script,
             std::time::Duration::from_secs(60),
             16 * 1024,
-            elevated,
+            &elevation,
         )
         .await?;
     }
@@ -1551,7 +1545,6 @@ mod tests {
                 passphrase: None,
                 remember: false,
                 verify_host_key: false,
-                elevate: Default::default(),
             },
             dir.path(),
             &store,
@@ -1648,7 +1641,6 @@ mod tests {
                 passphrase: None,
                 remember: false,
                 verify_host_key: false,
-                elevate: Default::default(),
             },
             dir.path(),
             &store,
@@ -1791,7 +1783,6 @@ mod tests {
                 passphrase: None,
                 remember: false,
                 verify_host_key: false,
-                elevate: Default::default(),
             },
             dir.path(),
             &store,

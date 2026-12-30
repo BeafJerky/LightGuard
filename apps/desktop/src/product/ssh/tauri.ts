@@ -13,6 +13,7 @@ import {
   type DragOutCapabilities,
   type DragOutResult,
   type DragUploadItem,
+  type ElevateStatus,
   type FileEntry,
   type FileListing,
   type ImagePreview,
@@ -101,6 +102,14 @@ export const tauriBackend: SshBackend = {
 
   disconnect(serverId: string) {
     return call<void>('ssh_disconnect', { serverId });
+  },
+
+  elevate(serverId: string, password?: string) {
+    return call<ElevateStatus>('ssh_elevate', { serverId, password });
+  },
+
+  dropElevation(serverId: string) {
+    return call<ElevateStatus>('ssh_elevate_drop', { serverId });
   },
 
   saveCredentials(serverId, auth, secret, passphrase) {

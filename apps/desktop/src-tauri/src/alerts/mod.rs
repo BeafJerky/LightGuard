@@ -19,6 +19,7 @@ use tokio::task::JoinHandle;
 use crate::db::{AlertFilter, AlertRow, Database, NewAlert};
 use crate::ssh::collector::CollectorState;
 use crate::ssh::error::SshError;
+use crate::ssh::elevate::{self, ElevationRef};
 use crate::ssh::sampler::{self, Sample};
 use crate::ssh::session::ClientHandler;
 
@@ -169,7 +170,7 @@ impl AlertService {
         self: &Arc<Self>,
         server_id: String,
         handle: Arc<Handle<ClientHandler>>,
-        elevated: bool,
+        elevation: ElevationRef,
     ) {
         lock_map(&self.connected).insert(server_id.clone());
         self.stop_sampling(&server_id);
@@ -179,6 +180,7 @@ impl AlertService {
         let login_handle = Arc::clone(&handle);
         let service = Arc::clone(self);
         let id = server_id.clone();
+        let sampling_elevation = Arc::clone(&elevation);
         let task = tokio::spawn(async move {
             let server_name = service.server_name(&id);
             let mut state = CollectorState::default();
@@ -187,7 +189,8 @@ impl AlertService {
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 ticker.tick().await;
-                match sampler::collect_sample(&handle, &mut state, elevated).await {
+                let elevation = elevate::snapshot(&sampling_elevation);
+                match sampler::collect_sample(&handle, &mut state, &elevation).await {
                     Ok(sample) => {
                         failures = 0;
                         service.record_sample(&id, &server_name, &sample);
@@ -203,7 +206,7 @@ impl AlertService {
                 }
             }
         });
-        self.start_login(&server_id, login_handle, elevated);
+        self.start_login(&server_id, login_handle, elevation);
         lock_map(&self.samplers).insert(server_id, task);
     }
 
@@ -494,7 +497,7 @@ impl AlertService {
         self: &Arc<Self>,
         server_id: &str,
         handle: Arc<Handle<ClientHandler>>,
-        elevated: bool,
+        elevation: ElevationRef,
     ) {
         if let Some(task) = lock_map(&self.logins).remove(server_id) {
             task.abort();
@@ -506,12 +509,13 @@ impl AlertService {
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 ticker.tick().await;
+                let elevation = elevate::snapshot(&elevation);
                 match sampler::exec_script(
                     &handle,
                     login::LOGIN_SCRIPT,
                     Duration::from_secs(10),
                     256 * 1024,
-                    elevated,
+                    &elevation,
                 )
                 .await
                 {

@@ -15,12 +15,15 @@ const mocks = vi.hoisted(() => ({
   writeExecute: vi.fn(),
   writeCancel: vi.fn(),
   systemExecute: vi.fn(),
-  sudoStatus: vi.fn(),
   openContainerTerminal: vi.fn(),
 }));
 
 const ui = vi.hoisted(() => ({
   toast: vi.fn(),
+}));
+
+const elevation = vi.hoisted(() => ({
+  ensureSudoElevation: vi.fn(),
 }));
 
 // 组件与 hook 都在模块作用域取 dockerApi：这里整体替换成假实现。
@@ -35,6 +38,10 @@ vi.mock('../ssh', () => ({
 
 vi.mock('../ui', () => ({
   toast: ui.toast,
+}));
+
+vi.mock('../sudoElevation', () => ({
+  ensureSudoElevation: elevation.ensureSudoElevation,
 }));
 
 import type { RegistryConfig } from './api';
@@ -168,7 +175,6 @@ describe('registry settings', () => {
           mirrors: ['https://docker.mirrors.ustc.edu.cn', 'https://mirror.example.com'],
         },
       },
-      undefined,
       expect.any(Function),
     );
     wrapper.unmount();
@@ -198,7 +204,6 @@ describe('registry settings', () => {
           noProxy: 'localhost,10.0.0.0/8',
         },
       },
-      undefined,
       expect.any(Function),
     );
     wrapper.unmount();
@@ -239,12 +244,17 @@ describe('registry settings', () => {
     wrapper.unmount();
   });
 
-  it('opens the sudo dialog when system execution requires authorization', async () => {
+  it('retries automatically after the session elevation succeeds', async () => {
     mocks.registryConfig.mockResolvedValueOnce(config());
-    mocks.systemExecute.mockRejectedValueOnce({
-      code: 'SUDO_REQUIRED',
-      message: '需要 sudo 密码',
-      hint: '',
+    mocks.systemExecute
+      .mockRejectedValueOnce({ code: 'SUDO_REQUIRED', message: '需要 sudo 密码', hint: '' })
+      .mockResolvedValueOnce(writeResult());
+    elevation.ensureSudoElevation.mockResolvedValueOnce({
+      active: true,
+      passwordless: false,
+      files: true,
+      docker: true,
+      reasons: [],
     });
     const wrapper = mountSettings();
     await flushPromises();
@@ -252,35 +262,17 @@ describe('registry settings', () => {
     await wrapper.get('.lgdocker-modal__foot .is-primary').trigger('click');
     await flushPromises();
 
-    expect(mocks.systemExecute).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('input[aria-label="sudo 密码"]').exists()).toBe(true);
-    expect(wrapper.emitted('applied')).toBeUndefined();
-    wrapper.unmount();
-  });
-
-  it('submits the sudo password and emits applied after success', async () => {
-    mocks.registryConfig.mockResolvedValueOnce(config());
-    mocks.systemExecute
-      .mockRejectedValueOnce({ code: 'SUDO_REQUIRED', message: '需要 sudo 密码', hint: '' })
-      .mockResolvedValueOnce(writeResult());
-    const wrapper = mountSettings();
-    await flushPromises();
-
-    await wrapper.get('.lgdocker-modal__foot .is-primary').trigger('click');
-    await flushPromises();
-    await wrapper.get('input[aria-label="sudo 密码"]').setValue('secret');
-    const authorize = findButton(wrapper, '授权并继续');
-    expect(authorize).toBeTruthy();
-    await authorize!.trigger('click');
-    await flushPromises();
-
+    expect(elevation.ensureSudoElevation).toHaveBeenCalledWith(
+      'srv_1',
+      '该操作需要服务器账号的 sudo 权限，输入密码后将继续。',
+    );
+    expect(mocks.systemExecute).toHaveBeenCalledTimes(2);
     expect(mocks.systemExecute).toHaveBeenLastCalledWith(
       'srv_1',
       {
         kind: 'daemon.update',
         payload: { mirrors: ['https://docker.mirrors.ustc.edu.cn'] },
       },
-      'secret',
       expect.any(Function),
     );
     expect(wrapper.text()).toContain('已更新 daemon.json');
@@ -299,6 +291,35 @@ describe('registry settings', () => {
         tone: 'success',
       }),
     );
+    wrapper.unmount();
+  });
+
+  it('asks for session elevation before editing an unreadable config', async () => {
+    mocks.registryConfig
+      .mockResolvedValueOnce(config({ readable: false, note: '该操作需要系统授权。' }))
+      .mockResolvedValueOnce(config());
+    elevation.ensureSudoElevation.mockResolvedValueOnce({
+      active: true,
+      passwordless: false,
+      files: true,
+      docker: true,
+      reasons: [],
+    });
+    const wrapper = mountSettings();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('需要 sudo 提权后查看');
+    const unlock = findButton(wrapper, 'sudo 提权');
+    expect(unlock).toBeTruthy();
+    await unlock!.trigger('click');
+    await flushPromises();
+
+    expect(elevation.ensureSudoElevation).toHaveBeenCalledWith(
+      'srv_1',
+      '输入服务器账号的 sudo 密码，提权后即可读取与修改 daemon.json。',
+    );
+    expect(mocks.registryConfig).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('input[aria-label="加速源地址"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

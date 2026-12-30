@@ -48,7 +48,6 @@ function api(overrides: Partial<DockerApi> = {}): DockerApi {
     writeExecute: vi.fn(),
     writeCancel: vi.fn(async () => false),
     systemExecute: vi.fn(),
-    sudoStatus: vi.fn(),
     openContainerTerminal: vi.fn(),
     ...overrides,
   } as DockerApi;

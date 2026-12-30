@@ -70,18 +70,43 @@ pub async fn open_exec(
     rows: u32,
     command: &str,
 ) -> Result<(TerminalEntry, TerminalRead), SshError> {
+    open_exec_input(handle, server_id, default_title, cols, rows, command, None).await
+}
+
+pub async fn open_exec_input(
+    handle: &russh::client::Handle<ClientHandler>,
+    server_id: &str,
+    default_title: &str,
+    cols: u32,
+    rows: u32,
+    command: &str,
+    stdin: Option<&[u8]>,
+) -> Result<(TerminalEntry, TerminalRead), SshError> {
     let channel = handle
         .channel_open_session()
         .await
         .map_err(|error| SshError::terminal(error.to_string()))?;
+    // 密码经 stdin 交给 sudo 时必须从 PTY 建立之初就关闭回显，避免密码先于
+    // 远端 `stty -echo` 到达而被终端回显；远端命令验证后再恢复 echo。
+    let modes: &[(russh::Pty, u32)] = if stdin.is_some() {
+        &[(russh::Pty::ECHO, 0)]
+    } else {
+        &[]
+    };
     channel
-        .request_pty(true, "xterm-256color", cols, rows, 0, 0, &[])
+        .request_pty(true, "xterm-256color", cols, rows, 0, 0, modes)
         .await
         .map_err(|error| SshError::terminal(error.to_string()))?;
     channel
         .exec(true, command)
         .await
         .map_err(|error| SshError::terminal(error.to_string()))?;
+    if let Some(data) = stdin {
+        channel
+            .data_bytes(data.to_vec())
+            .await
+            .map_err(|error| SshError::terminal(error.to_string()))?;
+    }
 
     let (read, writer) = channel.split();
     let id = uid("t");

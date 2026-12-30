@@ -14,7 +14,7 @@ vi.mock('./api', () => ({
 }));
 
 vi.mock('../ssh', () => ({
-  ssh: {},
+  ssh: { onStatus: () => () => {} },
   toSshError: (error: unknown) => error,
 }));
 

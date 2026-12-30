@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import { LgButton, LgCheckbox, LgIcon, LgModal } from '@lightguard/lightui';
 import type { CloseAction } from './types';
+import SudoElevateDialog from './SudoElevateDialog.vue';
 import {
   closePromptState,
   confirmState,
@@ -127,6 +128,8 @@ function onShow(value: boolean) {
       </div>
     </template>
   </LgModal>
+
+  <SudoElevateDialog />
 </template>
 
 <style scoped>

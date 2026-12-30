@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use russh::client::Handle;
 use russh::ChannelMsg;
 
+use crate::ssh::elevate::Elevation;
 use crate::ssh::error::SshError;
 use crate::ssh::session::ClientHandler;
 
@@ -18,8 +19,8 @@ pub struct ExecOptions<'a> {
     pub max_bytes: usize,
     pub stdin: Option<&'a [u8]>,
     pub cancel: Option<Arc<AtomicBool>>,
-    /// 会话开启 Docker 提权时，用 `sudo -n sh -c '<script>'` 承载整段脚本。
-    pub elevated: bool,
+    /// 当前会话的 Docker 提权上下文；未提权时按普通用户执行。
+    pub elevation: &'a Elevation,
 }
 
 pub struct ExecOutput {
@@ -50,29 +51,33 @@ pub async fn run(
         .channel_open_session()
         .await
         .map_err(|error| SshError::docker_failed(error.to_string()))?;
-    let command = if options.elevated {
-        format!(
-            "sudo -n sh -c {}",
-            crate::ssh::sftp::path::shell_quote(script)
-        )
-    } else {
-        script.to_string()
-    };
+    let remote = options.elevation.wrap(script);
     channel
-        .exec(true, command)
+        .exec(true, remote.command.clone())
         .await
         .map_err(|error| SshError::docker_failed(error.to_string()))?;
 
     let (mut read, writer) = channel.split();
-    if let Some(stdin) = options.stdin {
-        writer
-            .data_bytes(stdin.to_vec())
-            .await
-            .map_err(|error| SshError::docker_failed(error.to_string()))?;
-        writer
-            .eof()
-            .await
-            .map_err(|error| SshError::docker_failed(error.to_string()))?;
+    let mut stdin = remote.stdin.clone();
+    if let Some(extra) = options.stdin {
+        let mut combined = stdin.take().unwrap_or_default();
+        combined.extend_from_slice(extra);
+        stdin = Some(combined);
+    }
+    if let Some(mut data) = stdin {
+        let result = async {
+            writer
+                .data_bytes(data.clone())
+                .await
+                .map_err(|error| SshError::docker_failed(error.to_string()))?;
+            writer
+                .eof()
+                .await
+                .map_err(|error| SshError::docker_failed(error.to_string()))
+        }
+        .await;
+        crate::ssh::elevate::wipe(&mut data);
+        result?;
     }
 
     let deadline = Instant::now() + options.timeout;

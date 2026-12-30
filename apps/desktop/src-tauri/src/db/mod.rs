@@ -18,7 +18,7 @@ pub use dto::{
 };
 
 const DB_FILE: &str = "lightguard.db";
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 const V1_SCHEMA: &str = r#"
 BEGIN;
@@ -149,11 +149,19 @@ PRAGMA user_version = 2;
 COMMIT;
 "#;
 
-/// v3：服务器级提权配置（JSON 文本，空串表示全关）。
+/// v3：历史版本曾加入服务器级提权配置；v4 移除，保留 v3 以兼容旧库迁移路径。
 const V3_SCHEMA: &str = r#"
 BEGIN;
 ALTER TABLE servers ADD COLUMN elevate TEXT NOT NULL DEFAULT '';
 PRAGMA user_version = 3;
+COMMIT;
+"#;
+
+/// v4：提权改为会话级内存状态，不再持久化在服务器记录上。
+const V4_SCHEMA: &str = r#"
+BEGIN;
+ALTER TABLE servers DROP COLUMN elevate;
+PRAGMA user_version = 4;
 COMMIT;
 "#;
 
@@ -465,6 +473,10 @@ fn migrate(conn: &Connection) -> Result<(), DbError> {
             conn.execute_batch(V3_SCHEMA)
                 .map_err(DbError::unavailable)?;
         }
+        if version < 4 {
+            conn.execute_batch(V4_SCHEMA)
+                .map_err(DbError::unavailable)?;
+        }
     }
     Ok(())
 }
@@ -586,11 +598,11 @@ fn upsert_server(
         "INSERT INTO servers (
            id, name, hostname, role, host, port, region, group_name, tags, note, user,
            auth, auth_label, fingerprint, last_sync, last_seen, cpu_cores, mem_total,
-           disk_total, os, kernel, arch, cpu_model, cpu_freq, timezone, elevate, sort_order,
+           disk_total, os, kernel, arch, cpu_model, cpu_freq, timezone, sort_order,
            created_at, updated_at
          ) VALUES (
            ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-           ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29
+           ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28
          )
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
@@ -617,7 +629,6 @@ fn upsert_server(
            cpu_model = excluded.cpu_model,
            cpu_freq = excluded.cpu_freq,
            timezone = excluded.timezone,
-           elevate = excluded.elevate,
            updated_at = excluded.updated_at",
         params![
             server.id,
@@ -645,7 +656,6 @@ fn upsert_server(
             server.cpu_model,
             server.cpu_freq,
             server.timezone,
-            server.elevate,
             sort_order,
             now,
             now,
@@ -660,7 +670,7 @@ fn load_servers(conn: &Connection) -> Result<Vec<PersistedServer>, DbError> {
         .prepare(
             "SELECT id, name, hostname, role, host, port, region, group_name, tags, note,
                     user, auth, auth_label, fingerprint, last_sync, last_seen, cpu_cores,
-                    mem_total, disk_total, os, kernel, arch, cpu_model, cpu_freq, timezone, elevate
+                    mem_total, disk_total, os, kernel, arch, cpu_model, cpu_freq, timezone
              FROM servers ORDER BY sort_order ASC, created_at ASC",
         )
         .map_err(DbError::write)?;
@@ -693,7 +703,6 @@ fn load_servers(conn: &Connection) -> Result<Vec<PersistedServer>, DbError> {
                 cpu_model: row.get(22)?,
                 cpu_freq: row.get(23)?,
                 timezone: row.get(24)?,
-                elevate: row.get(25)?,
             })
         })
         .map_err(DbError::write)?;
@@ -809,7 +818,6 @@ mod tests {
             cpu_model: "Xeon".to_string(),
             cpu_freq: "2.4 GHz".to_string(),
             timezone: "CST".to_string(),
-            elevate: String::new(),
         }
     }
 
@@ -1044,6 +1052,28 @@ mod tests {
             )
             .unwrap();
         assert!(value.contains("interval"));
+    }
+
+    #[test]
+    fn v3_database_drops_persisted_elevation_column() {
+        let conn = Connection::open_in_memory().unwrap();
+        configure(&conn).unwrap();
+        conn.execute_batch(V1_SCHEMA).unwrap();
+        conn.execute_batch(V2_SCHEMA).unwrap();
+        conn.execute_batch(V3_SCHEMA).unwrap();
+        migrate(&conn).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let count: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM pragma_table_info('servers') WHERE name = 'elevate'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
     }
 
     #[test]

@@ -3,11 +3,12 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, type Ref } from 'vue
 import { LgIcon } from '@lightguard/lightui';
 import type { Server } from '../types';
 import { toast } from '../ui';
+import { toSshError } from '../ssh';
 import { useDocker } from './useDocker';
 import { useDockerSystem } from './useDockerAction';
+import { ensureSudoElevation } from '../sudoElevation';
 import { PERMISSION_HINT } from './status';
 import DockerActionDialog from './DockerActionDialog.vue';
-import SystemAuthDialog from './SystemAuthDialog.vue';
 import { formatRate } from '../data';
 
 const props = defineProps<{ server: Server }>();
@@ -21,13 +22,8 @@ const {
   progress: serviceProgress,
   error: serviceError,
   done: serviceDone,
-  authOpen: authVisible,
-  authMessage,
-  authError,
-  authBusy,
-  failures: authFailures,
+  sudoPending: serviceSudoPending,
   run: runSystem,
-  submit: submitPassword,
   close: closeSystemState,
 } = useDockerSystem(props.server);
 
@@ -47,6 +43,27 @@ const autoStart = computed(() => {
 
 async function toggleService(): Promise<void> {
   await runSystem({ kind: running.value ? 'service.stop' : 'service.start', payload: {} });
+}
+
+async function elevateDocker(): Promise<void> {
+  try {
+    const status = await ensureSudoElevation(
+      props.server.id,
+      '该操作需要服务器账号的 sudo 权限，输入密码后将继续。',
+    );
+    if (!status) return;
+    if (!status.docker) {
+      toast({
+        title: '无法提权 Docker',
+        message: status.reasons.join('；') || '当前会话未开启容器提权。',
+        tone: 'warning',
+      });
+      return;
+    }
+    await load();
+  } catch (caught) {
+    toast({ title: '无法开启 sudo 提权', message: toSshError(caught).message, tone: 'error' });
+  }
 }
 
 function closeService(): void {
@@ -144,6 +161,15 @@ onBeforeUnmount(() => {
       <strong>没有 Docker socket 权限</strong>
       <span>{{ capabilities?.message || '当前账号没有 Docker socket 权限' }}</span>
       <span>{{ PERMISSION_HINT }}</span>
+      <button
+        type="button"
+        class="lgdocker-btn is-primary"
+        :disabled="serviceBusy"
+        @click="elevateDocker()"
+      >
+        <LgIcon name="unlock" :size="13" />
+        sudo 提权
+      </button>
     </div>
 
     <div v-else-if="!running" class="lgdocker-empty">
@@ -216,23 +242,13 @@ onBeforeUnmount(() => {
 
     <Teleport v-if="dockerRoot" :to="dockerRoot">
       <DockerActionDialog
-        v-if="serviceModal && !authVisible && (serviceBusy || serviceDone || serviceError)"
+        v-if="serviceModal && !serviceSudoPending && (serviceBusy || serviceDone || serviceError)"
         :modal="serviceModal"
         :busy="serviceBusy"
         :progress="serviceProgress"
         :error="serviceError"
         :done="serviceDone"
         @close="closeService"
-      />
-
-      <SystemAuthDialog
-        :open="authVisible"
-        :message="authMessage"
-        :error="authError"
-        :busy="authBusy"
-        :failures="authFailures"
-        @submit="submitPassword"
-        @cancel="closeService"
       />
     </Teleport>
   </section>

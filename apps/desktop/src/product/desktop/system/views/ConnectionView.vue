@@ -4,9 +4,26 @@ import { LgIcon, LgStatusPill } from '@lightguard/lightui';
 import { statusLabel, statusTone } from '../../apps';
 import { APP_VERSION } from '../../../data';
 import { toast } from '../../../ui';
+import { dropSudoElevation, requestSudoElevation } from '../../../sudoElevation';
 import type { Server } from '../../../types';
 
 const props = defineProps<{ server: Server }>();
+
+const sudoBusy = ref(false);
+
+async function onSudoToggle() {
+  if (sudoBusy.value) return;
+  sudoBusy.value = true;
+  try {
+    if (props.server.elevation?.active) {
+      await dropSudoElevation(props.server.id);
+    } else {
+      await requestSudoElevation(props.server.id);
+    }
+  } finally {
+    sudoBusy.value = false;
+  }
+}
 
 const now = ref(Date.now());
 let timer: number | undefined;
@@ -70,10 +87,9 @@ async function copy(text: string, label: string) {
       <div class="lgapp-hero__text">
         <h2>{{ server.name }} · SSH 会话</h2>
         <p>
-          {{ server.elevation?.terminal ? 'root' : server.user }}@{{ server.ip }}:{{ server.port }}
+          {{ server.elevation?.active ? 'root' : server.user }}@{{ server.ip }}:{{ server.port }}
           · {{ server.authLabel }}
-          <template v-if="server.elevation?.terminal"> · sudo</template>
-          <template v-else-if="server.elevation?.requested"> · 提权部分不可用</template>
+          <template v-if="server.elevation?.active"> · sudo</template>
         </p>
       </div>
       <LgStatusPill :label="statusLabel(server.status)" :tone="statusTone(server.status)" />
@@ -103,6 +119,18 @@ async function copy(text: string, label: string) {
         <div class="lgapp-info__row"><span>会话 ID</span><strong class="lgapp-mono">{{ server.sessionId }}</strong></div>
         <div class="lgapp-info__row"><span>目标地址</span><strong class="lgapp-mono">{{ server.ip }}:{{ server.port }}</strong></div>
         <div class="lgapp-info__row"><span>登录用户</span><strong>{{ server.user }}</strong></div>
+        <div class="lgapp-info__row">
+          <span>sudo 提权</span>
+          <strong>
+            {{
+              server.elevation?.active
+                ? server.elevation.passwordless
+                  ? '已提权（免密）'
+                  : '已提权'
+                : '未提权'
+            }}
+          </strong>
+        </div>
         <div class="lgapp-info__row"><span>启动时间</span><strong>{{ startedAtText }}</strong></div>
         <div class="lgapp-info__row"><span>客户端</span><strong>LightGuard Desktop v{{ APP_VERSION }}</strong></div>
         <div class="lgapp-info__row"><span>来源</span><strong>桌面客户端 · 本机直连</strong></div>
@@ -129,7 +157,25 @@ async function copy(text: string, label: string) {
       </div>
     </div>
 
+    <div v-if="server.elevation?.active && server.elevation.reasons.length" class="lgapp-section">
+      <h3>提权说明</h3>
+      <div class="lgapp-info">
+        <div v-for="reason in server.elevation.reasons" :key="reason" class="lgapp-info__row">
+          <span>限制</span><strong>{{ reason }}</strong>
+        </div>
+      </div>
+    </div>
+
     <div class="lgapp-actions">
+      <button
+        type="button"
+        class="sys-btn"
+        :disabled="sudoBusy"
+        @click="onSudoToggle"
+      >
+        <LgIcon :name="server.elevation?.active ? 'unlock' : 'lock'" :size="14" />
+        {{ sudoBusy ? '处理中…' : server.elevation?.active ? '退出提权' : 'sudo 提权' }}
+      </button>
       <button type="button" class="sys-btn" @click="copy(server.sessionId, '会话 ID')">
         <LgIcon name="copy" :size="14" />
         复制会话 ID

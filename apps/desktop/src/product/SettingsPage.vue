@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   LgButton,
   LgIcon,
@@ -48,9 +48,11 @@ import type {
 const tabs: Array<{ id: SettingsTab; label: string; icon: string }> = [
   { id: 'appearance', label: '外观', icon: 'sun' },
   { id: 'general', label: '通用', icon: 'refresh' },
+  { id: 'render', label: '渲染', icon: 'layers' },
   { id: 'security', label: '安全', icon: 'shield' },
   { id: 'alerts', label: '通知', icon: 'bell' },
-  { id: 'data', label: '数据与关于', icon: 'database' },
+  { id: 'data', label: '数据', icon: 'database' },
+  { id: 'about', label: '关于', icon: 'info' },
 ];
 
 function isSettingsTab(value: unknown): value is SettingsTab {
@@ -60,21 +62,11 @@ function isSettingsTab(value: unknown): value is SettingsTab {
 const initialTab = route.value.name === 'settings' ? route.value.tab : undefined;
 const tab = ref<SettingsTab>(isSettingsTab(initialTab) ? initialTab : 'appearance');
 
-async function scrollToAbout() {
-  await nextTick();
-  document.getElementById('settings-about')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-}
-
-onMounted(() => {
-  if (route.value.name === 'settings' && route.value.tab === 'data') void scrollToAbout();
-});
-
 watch(
   () => route.value,
   (next) => {
     if (next.name !== 'settings' || !isSettingsTab(next.tab)) return;
     tab.value = next.tab;
-    if (next.tab === 'data') void scrollToAbout();
   },
 );
 
@@ -481,7 +473,7 @@ async function onReset() {
             <div class="theme-gallery">
               <div class="theme-gallery__section">
                 <span class="theme-gallery__label">基础主题</span>
-                <div class="theme-grid" role="radiogroup" :aria-label="scope.title">
+                <div class="theme-grid theme-grid--base" role="radiogroup" :aria-label="scope.title">
                   <label
                     v-for="option in baseThemes"
                     :key="option.id"
@@ -560,7 +552,7 @@ async function onReset() {
 
               <div class="theme-gallery__section">
                 <span class="theme-gallery__label">风格主题</span>
-                <div class="theme-grid" role="radiogroup" :aria-label="`${scope.title} · 风格主题`">
+                <div class="theme-grid theme-grid--pack" role="radiogroup" :aria-label="`${scope.title} · 风格主题`">
                   <label
                     v-for="option in packThemes"
                     :key="option.id"
@@ -714,7 +706,7 @@ async function onReset() {
 
     <section
       v-if="tab === 'general'"
-      class="settings-grid settings-grid--even"
+      class="settings-grid"
       role="tabpanel"
       :aria-label="activeLabel"
     >
@@ -727,6 +719,7 @@ async function onReset() {
               <InfoHint text="通过只读采集器拉取系统指标。" />
             </h2>
           </div>
+          <LgTag size="small" :bordered="false" type="info">采样窗口 60 秒</LgTag>
         </header>
 
         <div class="setting-row">
@@ -758,12 +751,6 @@ async function onReset() {
           </div>
         </div>
 
-        <div class="setting-row">
-          <div class="setting-text">
-            <strong>采样窗口</strong>
-          </div>
-          <LgTag size="small" :bordered="false" type="info">60 秒</LgTag>
-        </div>
       </LgSurface>
 
       <LgSurface tone="solid" padding="lg" class="settings-card">
@@ -812,6 +799,14 @@ async function onReset() {
         </div>
       </LgSurface>
 
+    </section>
+
+    <section
+      v-if="tab === 'render'"
+      class="settings-grid settings-grid--single"
+      role="tabpanel"
+      :aria-label="activeLabel"
+    >
       <RenderSettingsPanel :table-rows="2000" />
     </section>
 
@@ -904,11 +899,11 @@ async function onReset() {
 
     <section
       v-if="tab === 'alerts'"
-      class="settings-grid"
+      class="settings-grid settings-grid--single"
       role="tabpanel"
       :aria-label="activeLabel"
     >
-      <LgSurface tone="solid" padding="lg" class="settings-card settings-card--wide">
+      <LgSurface tone="solid" padding="lg" class="settings-card">
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="bell" :size="17" /></span>
           <div class="settings-card__title">
@@ -957,15 +952,18 @@ async function onReset() {
             {{ notifyTesting ? '发送中…' : '发送测试' }}
           </LgButton>
         </div>
+      </LgSurface>
 
-        <div class="setting-row rules-section">
-          <div class="setting-text">
-            <strong>
+      <LgSurface tone="solid" padding="lg" class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon"><LgIcon name="alert" :size="17" /></span>
+          <div class="settings-card__title">
+            <h2>
               告警规则
               <InfoHint text="更改后立即生效；选择单台服务器可写入独立规则。" />
-            </strong>
+            </h2>
           </div>
-        </div>
+        </header>
         <AlertRulesEditor
           :settings="state.settings.alerts"
           :servers="alertServers"
@@ -980,7 +978,6 @@ async function onReset() {
       role="tabpanel"
       :aria-label="activeLabel"
     >
-      <div class="settings-col">
       <LgSurface tone="solid" padding="lg" class="settings-card">
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="database" :size="17" /></span>
@@ -995,21 +992,82 @@ async function onReset() {
         <BackupPanel />
       </LgSurface>
 
-      <LgSurface
-        v-if="backendAvailable"
-        tone="solid"
-        padding="lg"
-        class="settings-card"
-      >
+      <LgSurface tone="solid" padding="lg" class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon"><LgIcon name="shield" :size="17" /></span>
+          <div class="settings-card__title">
+            <h2>本地数据与审计</h2>
+          </div>
+        </header>
+
+        <dl class="about-list">
+          <div>
+            <dt>写操作</dt>
+            <dd>直接执行并记录操作审计；删除类操作先确认一次</dd>
+          </div>
+          <div>
+            <dt>审计保留</dt>
+            <dd>最近 30 天或 500 条（先到者为准），只读且不支持单独删除</dd>
+          </div>
+          <div>
+            <dt>本地数据</dt>
+            <dd>服务器、主机指纹、连接记录与设置均保存在本机</dd>
+          </div>
+          <div>
+            <dt>凭据保护</dt>
+            <dd>AES-256-GCM 加密存储，备份文件不包含凭据</dd>
+          </div>
+          <div>
+            <dt>备份文件</dt>
+            <dd>.lgbackup 仅含设置与 SSH 连接元数据，可选口令加密</dd>
+          </div>
+        </dl>
+
+        <div class="setting-row setting-row--end">
+          <div class="setting-text">
+            <strong>清空本地数据</strong>
+            <span>断开全部会话，删除服务器、凭据、主机指纹与连接记录。</span>
+          </div>
+          <LgButton size="small" type="error" secondary @click="onReset">清空</LgButton>
+        </div>
+      </LgSurface>
+    </section>
+
+    <section
+      v-if="tab === 'about'"
+      class="settings-grid settings-grid--about"
+      role="tabpanel"
+      :aria-label="activeLabel"
+    >
+      <LgSurface tone="solid" padding="lg" class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon"><LgIcon name="info" :size="17" /></span>
+          <div class="settings-card__title">
+            <h2>关于 LightGuard</h2>
+          </div>
+        </header>
+
+        <dl class="about-list">
+          <div><dt>版本</dt><dd>v{{ APP_VERSION }}</dd></div>
+          <div><dt>构建</dt><dd>{{ APP_BUILD }}</dd></div>
+          <div><dt>形态</dt><dd>Web 控制台 + 桌面客户端</dd></div>
+          <div><dt>数据</dt><dd>桌面端经 SSH 只读采集 · 数据仅保存在本机</dd></div>
+          <div><dt>技术栈</dt><dd>Vue 3 · Tauri 2 · Rust · russh</dd></div>
+        </dl>
+      </LgSurface>
+
+      <LgSurface v-if="backendAvailable" tone="solid" padding="lg" class="settings-card">
         <header class="settings-card__head">
           <span class="settings-card__icon"><LgIcon name="refresh" :size="17" /></span>
           <div class="settings-card__title">
             <h2>
-              更新源
+              更新
               <InfoHint text="只允许 HTTPS；签名校验始终使用内置公钥，切换源不会降低安全性。" />
             </h2>
           </div>
         </header>
+
+        <UpdatePanel />
 
         <div class="setting-row">
           <div class="setting-text">
@@ -1043,52 +1101,6 @@ async function onReset() {
           />
         </div>
       </LgSurface>
-      </div>
-
-      <div class="settings-col">
-      <LgSurface
-        id="settings-about"
-        tone="solid"
-        padding="lg"
-        class="settings-card"
-      >
-        <header class="settings-card__head">
-          <span class="settings-card__icon"><LgIcon name="info" :size="17" /></span>
-          <div class="settings-card__title">
-            <h2>关于 LightGuard</h2>
-          </div>
-        </header>
-
-        <dl class="about-list">
-          <div><dt>版本</dt><dd>v{{ APP_VERSION }}</dd></div>
-          <div><dt>构建</dt><dd>{{ APP_BUILD }}</dd></div>
-          <div><dt>形态</dt><dd>Web 控制台 + 桌面客户端</dd></div>
-          <div><dt>数据</dt><dd>桌面端经 SSH 只读采集 · 数据仅保存在本机</dd></div>
-          <div><dt>技术栈</dt><dd>Vue 3 · Tauri 2 · Rust · russh</dd></div>
-        </dl>
-
-        <dl class="about-list">
-          <div>
-            <dt>写操作</dt>
-            <dd>直接执行并记录操作审计；删除类操作会先确认一次</dd>
-          </div>
-          <div>
-            <dt>审计保留</dt>
-            <dd>最近 30 天或 500 条（先到者为准），只读且不支持单独删除</dd>
-          </div>
-        </dl>
-
-        <UpdatePanel v-if="backendAvailable" />
-
-        <div class="setting-row">
-          <div class="setting-text">
-            <strong>清空本地数据</strong>
-            <span>断开全部会话，删除服务器、凭据、主机指纹与连接记录。</span>
-          </div>
-          <LgButton size="small" type="error" secondary @click="onReset">清空</LgButton>
-        </div>
-      </LgSurface>
-      </div>
     </section>
   </div>
 </template>
@@ -1145,20 +1157,26 @@ async function onReset() {
 
 .settings-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--lg-card-grid-gap);
+  align-items: stretch;
+}
+
+.settings-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-grid--data {
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+}
+
+.settings-grid--about {
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
   align-items: start;
 }
 
-.settings-grid--even {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.settings-col {
-  display: flex;
-  flex-direction: column;
-  gap: var(--lg-card-grid-gap);
-  min-width: 0;
+.setting-row--end {
+  margin-top: auto;
 }
 
 .settings-card {
@@ -1174,10 +1192,6 @@ async function onReset() {
 
 .settings-card--wide {
   grid-column: 1 / -1;
-}
-
-#settings-about {
-  scroll-margin-top: 66px;
 }
 
 .settings-card__head {
@@ -1309,6 +1323,10 @@ async function onReset() {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 7px;
+}
+
+.theme-grid--base {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .theme-card {
@@ -1644,6 +1662,10 @@ async function onReset() {
     grid-column: auto;
   }
 
+  .settings-grid--about {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .theme-scopes {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1651,13 +1673,6 @@ async function onReset() {
 
 .setting-warn.setting-warn {
   color: var(--lg-danger);
-}
-
-.rules-section {
-  border-top: 0;
-  min-height: 0;
-  padding-top: var(--lg-space-8);
-  padding-bottom: 0;
 }
 
 @media (max-width: 640px) {

@@ -233,7 +233,7 @@ async function checkForUpdates() {
     return;
   }
   if (updateReady.value) {
-    navigate({ name: 'settings', tab: 'data' });
+    navigate({ name: 'settings', tab: 'about' });
     return;
   }
   await flushSettings();
@@ -251,10 +251,10 @@ async function checkForUpdates() {
     const version = updateController.state.info?.version;
     toast({
       title: next === 'ready' ? '更新已下载，可重启安装' : `发现新版本${version ? ` v${version}` : ''}`,
-      message: '前往设置 → 数据与关于完成更新。',
+      message: '前往设置 → 关于完成更新。',
       tone: 'info',
     });
-    navigate({ name: 'settings', tab: 'data' });
+    navigate({ name: 'settings', tab: 'about' });
     return;
   }
   if (next === 'error') {

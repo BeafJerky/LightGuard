@@ -312,7 +312,7 @@ export interface PersistedState {
 
 export type RouteName = 'overview' | 'monitor' | 'connections' | 'settings' | 'desktop' | 'alerts';
 
-export type SettingsTab = 'appearance' | 'general' | 'security' | 'alerts' | 'data';
+export type SettingsTab = 'appearance' | 'general' | 'render' | 'security' | 'alerts' | 'data' | 'about';
 
 export interface Route {
   name: RouteName;

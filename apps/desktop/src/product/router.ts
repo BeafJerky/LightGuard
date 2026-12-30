@@ -17,9 +17,11 @@ export function routeTitle(name: Exclude<RouteName, 'desktop'>): string {
 const SETTINGS_TABS: ReadonlyArray<SettingsTab> = [
   'appearance',
   'general',
+  'render',
   'security',
   'alerts',
   'data',
+  'about',
 ];
 
 function parseSettingsTab(value: string | undefined): SettingsTab | undefined {

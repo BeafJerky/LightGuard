@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { LgIcon, LgSparkline, LgStatusPill } from '@lightguard/lightui';
-import { clamp, formatRate, round } from '../data';
-import { state } from '../store';
-import { statusLabel, statusTone } from './apps';
-import type { Server } from '../types';
+import { formatRate } from '../../../data';
+import { state } from '../../../store';
+import { statusLabel, statusTone } from '../../apps';
+import type { Server } from '../../../types';
+import { barTone, clamp, formatTraffic, round } from './helpers';
 
 const props = defineProps<{ server: Server }>();
 
@@ -69,21 +70,11 @@ const cores = computed(() =>
 
 const topProcesses = computed(() => props.server.processes.slice(0, 5));
 
-function formatTraffic(gb: number) {
-  if (!gb) return '0 GB';
-  if (gb >= 1024) return `${(gb / 1024).toFixed(2)} TB`;
-  return `${gb.toFixed(1)} GB`;
-}
-
 const trafficText = computed(() => {
   const rx = props.server.interfaces.reduce((sum, item) => sum + item.rxTotal, 0);
   const tx = props.server.interfaces.reduce((sum, item) => sum + item.txTotal, 0);
   return `下行 ${formatTraffic(rx)} · 上行 ${formatTraffic(tx)}`;
 });
-
-function barTone(value: number) {
-  return value >= 90 ? 'is-danger' : value >= 80 ? 'is-warning' : '';
-}
 
 function formatValue(value: number) {
   return metric.value === 'net' ? formatRate(value) : Math.round(value).toString();
@@ -91,11 +82,13 @@ function formatValue(value: number) {
 </script>
 
 <template>
-  <div class="lgapp">
+  <div class="sys-view">
     <div class="lgapp-head">
       <div>
-        <h2>性能监视器</h2>
-        <p>{{ server.name }} · 采样间隔 {{ state.settings.interval }} 秒 · 最近 {{ server.samples.length }} 个采样点</p>
+        <h2>性能</h2>
+        <p>
+          {{ server.name }} · 采样间隔 {{ state.settings.interval }} 秒 · 最近 {{ server.samples.length }} 个采样点
+        </p>
       </div>
       <LgStatusPill :label="statusLabel(server.status)" :tone="statusTone(server.status)" />
     </div>
@@ -144,8 +137,10 @@ function formatValue(value: number) {
       </div>
       <div class="lgapp-kpi">
         <span>峰值 / 低谷</span>
-        <strong>{{ formatValue(summary.peak) }} / {{ formatValue(summary.low) }}</strong>
-        <small v-if="unit">{{ unit }}</small>
+        <strong>
+          {{ formatValue(summary.peak) }} / {{ formatValue(summary.low) }}
+          <small v-if="unit">{{ unit }}</small>
+        </strong>
       </div>
     </div>
 
@@ -169,6 +164,7 @@ function formatValue(value: number) {
           <div class="lgapp-table__head">
             <span>PID</span><span>名称</span><span>用户</span><span>CPU</span><span>内存</span><span>状态</span>
           </div>
+          <div v-if="topProcesses.length === 0" class="lgapp-table__empty">暂无进程采样数据</div>
           <div v-for="proc in topProcesses" :key="proc.pid" class="lgapp-table__row">
             <span class="is-mono">{{ proc.pid }}</span>
             <span>{{ proc.name }}</span>
@@ -238,7 +234,10 @@ function formatValue(value: number) {
               <strong>{{ server.latency }} ms</strong>
             </div>
             <div class="lgapp-bar">
-              <i :class="server.latency > 80 ? 'is-warning' : ''" :style="{ width: `${clamp(server.latency, 4, 100)}%` }" />
+              <i
+                :class="server.latency > 80 ? 'is-warning' : ''"
+                :style="{ width: `${clamp(server.latency, 4, 100)}%` }"
+              />
             </div>
           </div>
         </div>
@@ -267,10 +266,5 @@ function formatValue(value: number) {
         <div class="lgapp-info__row"><span>累计流量</span><strong>{{ trafficText }}</strong></div>
       </div>
     </template>
-
-    <p class="lgapp-note">
-      <LgIcon name="info" :size="13" />
-      性能数据来自只读的 /proc 与 ss 采样，间隔由「设置 · 采集间隔」控制，不修改服务器状态。
-    </p>
   </div>
 </template>

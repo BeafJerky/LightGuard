@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { LgButton, LgIcon, LgInput, LgVirtualTable } from '@lightguard/lightui';
-import { refreshServer } from '../store';
-import { formatRate } from '../data';
-import { toast } from '../ui';
-import { statusLabel } from './apps';
-import type { Server } from '../types';
+import { LgIcon, LgVirtualTable } from '@lightguard/lightui';
+import { formatRate } from '../../../data';
+import { refreshServer } from '../../../store';
+import { toast } from '../../../ui';
+import { statusLabel } from '../../apps';
+import type { Server } from '../../../types';
 
 const props = defineProps<{ server: Server }>();
 
@@ -78,15 +78,19 @@ async function refresh() {
   if (refreshing.value) return;
   refreshing.value = true;
   try {
-    const updated = await refreshServer(props.server.id);
-    if (updated) {
-      toast({
-        title: '进程快照已更新',
-        message: `已采集 ${updated.processCount} 个进程`,
-        tone: 'success',
-        duration: 2200,
-      });
-    }
+    await refreshServer(props.server.id);
+    toast({
+      title: '进程快照已更新',
+      message: `已采集 ${props.server.processCount} 个进程`,
+      tone: 'success',
+      duration: 2200,
+    });
+  } catch (error) {
+    toast({
+      title: '刷新失败',
+      message: error instanceof Error ? error.message : String(error),
+      tone: 'warning',
+    });
   } finally {
     refreshing.value = false;
   }
@@ -94,23 +98,30 @@ async function refresh() {
 </script>
 
 <template>
-  <div class="lgapp">
+  <div class="sys-view">
     <div class="lgapp-head">
       <div>
         <h2>进程</h2>
         <p>{{ server.name }} · {{ processes.length }} 个进程 · {{ statusLabel(server.status) }}</p>
       </div>
-      <LgButton size="small" :disabled="refreshing" @click="refresh">
-        <template #icon><LgIcon name="refresh" :size="14" /></template>
+      <button type="button" class="sys-btn" :class="{ 'is-busy': refreshing }" :disabled="refreshing" @click="refresh">
+        <LgIcon name="refresh" :size="14" />
         {{ refreshing ? '采样中…' : '重新采样' }}
-      </LgButton>
+      </button>
     </div>
 
     <div class="lgapp-toolbar">
       <div class="lgapp-toolbar__search">
-        <LgInput v-model:value="query" placeholder="搜索进程名、用户或 PID" clearable>
-          <template #prefix><LgIcon name="search" :size="14" /></template>
-        </LgInput>
+        <label class="sys-search">
+          <LgIcon name="search" :size="14" />
+          <input
+            v-model="query"
+            class="sys-input"
+            type="text"
+            placeholder="搜索进程名、用户或 PID"
+            aria-label="搜索进程"
+          />
+        </label>
       </div>
       <div class="lgapp-seg" role="group" aria-label="进程排序">
         <button
@@ -145,9 +156,16 @@ async function refresh() {
       <h3>采样历史 · {{ logRows.length }} 条</h3>
       <div class="lgapp-toolbar">
         <div class="lgapp-toolbar__search">
-          <LgInput v-model:value="logQuery" placeholder="过滤采样历史" clearable>
-            <template #prefix><LgIcon name="search" :size="14" /></template>
-          </LgInput>
+          <label class="sys-search">
+            <LgIcon name="search" :size="14" />
+            <input
+              v-model="logQuery"
+              class="sys-input"
+              type="text"
+              placeholder="过滤采样历史"
+              aria-label="过滤采样历史"
+            />
+          </label>
         </div>
         <span class="lgapp-count">{{ visibleLogs.length }} 条</span>
       </div>

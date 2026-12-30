@@ -20,7 +20,3 @@ Thumbs.db
 update/*.zip
 update/*.exe
 update/*.sig
-
-# 生成的插件打包产物
-apps/desktop/dist-plugins/
-apps/desktop/src-tauri/resources/plugins/*.lgp

@@ -336,13 +336,11 @@ describe('FilesApp', () => {
       name: 'a.txt',
       kind: 'file',
     });
-    const openApp = vi.fn();
     const wrapper = mount(FilesApp, {
       props: { server: online() },
       attachTo: document.body,
       global: {
         stubs: { teleport: true },
-        provide: { 'lg:open-app': openApp },
       },
     });
     await flushPromises();
@@ -351,7 +349,7 @@ describe('FilesApp', () => {
     const badge = wrapper.get('.lgfiles-status__transfer');
     expect(badge.text()).toContain('1 个传输中');
     await badge.trigger('click');
-    expect(openApp).toHaveBeenCalledWith('transfers');
+    expect(wrapper.find('.transfer-app').exists()).toBe(true);
     wrapper.unmount();
   });
 

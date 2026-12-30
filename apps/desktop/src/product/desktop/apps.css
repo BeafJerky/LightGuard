@@ -788,3 +788,103 @@
     display: none;
   }
 }
+
+/* 系统应用（原生合并：概览/性能/进程/磁盘/网络/连接与安全） */
+.sys-view {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--lg-card-gap);
+  min-width: 0;
+}
+
+.sys-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: var(--lg-control-h-sm, 28px);
+  padding: 0 10px;
+  border: var(--lg-border-width) solid var(--lg-border);
+  border-radius: var(--lg-radius-sm);
+  background: var(--lg-surface);
+  color: var(--lg-text);
+  font: inherit;
+  font-size: var(--lg-fs-sm);
+  cursor: pointer;
+}
+
+.sys-btn:hover:not(:disabled) {
+  border-color: var(--lg-border-strong);
+  background: var(--lg-hover);
+}
+
+.sys-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.sys-btn:focus-visible {
+  outline: 2px solid var(--lg-focus);
+  outline-offset: 1px;
+}
+
+.sys-btn.is-busy .lg-icon {
+  animation: sys-spin 0.9s linear infinite;
+}
+
+.sys-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.sys-search > .lg-icon {
+  position: absolute;
+  left: 9px;
+  color: var(--lg-text-muted);
+  pointer-events: none;
+}
+
+.sys-input {
+  width: 100%;
+  height: var(--lg-control-h, 32px);
+  padding: 0 10px;
+  border: var(--lg-border-width) solid var(--lg-border);
+  border-radius: var(--lg-radius-sm);
+  background: var(--lg-surface);
+  color: var(--lg-text);
+  font: inherit;
+  font-size: var(--lg-fs-sm);
+}
+
+.sys-search > .sys-input {
+  padding-left: 30px;
+}
+
+.sys-input::placeholder {
+  color: var(--lg-text-muted);
+}
+
+.sys-input:hover {
+  border-color: var(--lg-border-strong);
+}
+
+.sys-input:focus-visible {
+  outline: 2px solid var(--lg-focus);
+  outline-offset: 1px;
+}
+
+@keyframes sys-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sys-btn.is-busy .lg-icon {
+    animation: none;
+  }
+}

@@ -26,7 +26,6 @@ import {
 } from './apps';
 import { useDesktopWindows } from './useDesktopWindows';
 import { useAutoHideChrome } from './useAutoHideChrome';
-import { dockerApi } from '../docker/api';
 import { addLog, backendAvailable, disconnectServer, retryServer, state } from '../store';
 import { navigateTo } from '../router';
 import { selectTheme } from '../theme';
@@ -179,13 +178,7 @@ function onShellPointerMove(event: PointerEvent) {
   }
 }
 
-const visibleApps = computed(() =>
-  allDesktopApps().filter((app) => {
-    if (app.key === 'files') return backendAvailable;
-    if (app.key === 'docker') return dockerApi.available;
-    return true;
-  }),
-);
+const visibleApps = computed(() => allDesktopApps());
 const iconItems = computed(() =>
   visibleApps.value.map((app) => ({
     app: app.glyph ?? 'about',
@@ -349,7 +342,7 @@ const connecting = computed(() => props.server.status === 'connecting');
 let timers: number[] = [];
 
 function openBootApp() {
-  if (allDesktopApps().some((app) => app.key === 'about')) open('about');
+  if (allDesktopApps().some((app) => app.key === 'system')) open('system');
 }
 
 provide('lg:focus-window', (key: string) => focus(key));

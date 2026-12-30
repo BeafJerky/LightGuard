@@ -50,11 +50,4 @@ describe('AppIcon', () => {
     expect(wrapper.get('.app-icon').classes()).toContain('app-icon--a');
   });
 
-  it('renders each glyph part with its own fill or stroke mode', () => {
-    const wrapper = mountIcon('dark', { app: 'network', tile: 'tile-network' });
-    const paths = wrapper.findAll('svg path');
-    expect(paths.length).toBeGreaterThan(1);
-    expect(paths.some((path) => path.attributes('fill') === 'none')).toBe(true);
-    expect(paths.some((path) => path.attributes('stroke') === 'currentColor')).toBe(true);
-  });
 });

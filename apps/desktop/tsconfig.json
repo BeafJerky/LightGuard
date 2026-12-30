@@ -26,9 +26,6 @@
       ],
       "@lightui/*": [
         "../../packages/lightui/src/*"
-      ],
-      "@lightguard/plugin-sdk": [
-        "../../packages/plugin-sdk/src"
       ]
     }
   },
@@ -36,8 +33,6 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "src/**/*.vue",
-    "plugins/**/*.ts",
-    "plugins/**/*.vue",
     "vite.config.ts"
   ]
 }

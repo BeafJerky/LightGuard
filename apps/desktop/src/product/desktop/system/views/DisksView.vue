@@ -1,18 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { LgButton, LgIcon, LgStatusPill } from '@lightguard/lightui';
-import {
-  pluginToast,
-  refreshPluginServer,
-  type PluginServerContext,
-} from '@lightguard/plugin-sdk';
+import { LgIcon, LgStatusPill } from '@lightguard/lightui';
+import { refreshServer } from '../../../store';
+import { toast } from '../../../ui';
+import type { Server } from '../../../types';
+import { formatGB, round } from './helpers';
 
-const props = defineProps<{ server: PluginServerContext }>();
-
-const round = (value: number, digits = 0) => {
-  const p = 10 ** digits;
-  return Math.round(value * p) / p;
-};
+const props = defineProps<{ server: Server }>();
 
 const busy = ref(false);
 
@@ -39,12 +33,6 @@ const totals = computed(() => {
   };
 });
 
-function formatGB(value: number) {
-  if (value >= 1000) return `${(value / 1000).toFixed(1)} TB`;
-  if (value > 0 && value < 1) return `${Math.round(value * 1024)} MB`;
-  return `${Math.round(value)} GB`;
-}
-
 function tone(percent: number) {
   return percent >= 90 ? 'is-danger' : percent >= 80 ? 'is-warning' : '';
 }
@@ -60,15 +48,15 @@ async function rescan() {
   if (busy.value) return;
   busy.value = true;
   try {
-    await refreshPluginServer();
-    pluginToast({
+    await refreshServer(props.server.id);
+    toast({
       title: '磁盘信息已刷新',
       message: '已重新读取挂载点，仅只读采集。',
       tone: 'success',
       duration: 2200,
     });
   } catch (error) {
-    pluginToast({
+    toast({
       title: '刷新失败',
       message: error instanceof Error ? error.message : String(error),
       tone: 'warning',
@@ -80,15 +68,15 @@ async function rescan() {
 </script>
 
 <template>
-  <div class="lgapp">
+  <div class="sys-view">
     <div class="lgapp-head">
       <div>
-        <h2>磁盘管理</h2>
+        <h2>磁盘</h2>
       </div>
-      <LgButton size="small" :loading="busy" @click="rescan">
-        <template #icon><LgIcon name="refresh" :size="14" /></template>
-        刷新
-      </LgButton>
+      <button type="button" class="sys-btn" :class="{ 'is-busy': busy }" :disabled="busy" @click="rescan">
+        <LgIcon name="refresh" :size="14" />
+        {{ busy ? '刷新中…' : '刷新' }}
+      </button>
     </div>
 
     <div class="lgapp-kpis">

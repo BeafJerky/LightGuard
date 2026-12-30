@@ -1,4 +1,3 @@
-import { shallowRef } from 'vue';
 import type { AppIconKey } from '../../desktop/appIcons';
 import type { ServerStatus } from '../types';
 
@@ -13,75 +12,28 @@ export interface DesktopAppMeta {
   tile: string;
   width: number;
   height: number;
-  kind?: 'legacy' | 'store' | 'plugin';
 }
 
 export const BASE_DESKTOP_APPS: DesktopAppMeta[] = [
   {
-    key: 'store',
-    title: '软件商店',
-    description: '安装、启用与卸载桌面插件',
-    icon: 'grid',
-    glyph: 'store',
-    tile: 'tile-store',
-    width: 880,
-    height: 600,
-    kind: 'store',
-  },
-  {
-    key: 'performance',
-    title: '性能监视器',
-    description: '实时 CPU、内存与网络',
-    icon: 'activity',
-    glyph: 'performance',
-    tile: 'tile-performance',
-    width: 840,
-    height: 580,
-    kind: 'legacy',
-  },
-  {
-    key: 'processes',
-    title: '进程',
-    description: '进程快照与采样日志',
-    icon: 'cpu',
-    glyph: 'processes',
-    tile: 'tile-processes',
-    width: 900,
-    height: 580,
-    kind: 'legacy',
-  },
-  {
-    key: 'connection',
-    title: '连接信息',
-    description: '当前 SSH 会话详情',
-    icon: 'key',
-    glyph: 'connection',
-    tile: 'tile-connection',
-    width: 720,
-    height: 570,
-    kind: 'legacy',
+    key: 'system',
+    title: '系统',
+    description: '系统信息、性能、进程、磁盘、网络与连接',
+    icon: 'info',
+    glyph: 'about',
+    tile: 'tile-about',
+    width: 920,
+    height: 620,
   },
   {
     key: 'files',
     title: '文件',
-    description: '浏览与下载服务器文件',
+    description: '文件浏览与传输任务',
     icon: 'folder',
     glyph: 'files',
     tile: 'tile-files',
     width: 920,
     height: 600,
-    kind: 'legacy',
-  },
-  {
-    key: 'transfers',
-    title: '传输',
-    description: '上传、下载与拖拽任务',
-    icon: 'download',
-    glyph: 'transfers',
-    tile: 'tile-transfers',
-    width: 760,
-    height: 560,
-    kind: 'legacy',
   },
   {
     key: 'docker',
@@ -92,7 +44,6 @@ export const BASE_DESKTOP_APPS: DesktopAppMeta[] = [
     tile: 'tile-docker',
     width: 980,
     height: 640,
-    kind: 'legacy',
   },
   {
     key: 'terminal',
@@ -103,20 +54,13 @@ export const BASE_DESKTOP_APPS: DesktopAppMeta[] = [
     tile: 'tile-terminal',
     width: 760,
     height: 500,
-    kind: 'legacy',
   },
 ];
 
 export const DESKTOP_APPS = BASE_DESKTOP_APPS;
 
-export const pluginDesktopApps = shallowRef<DesktopAppMeta[]>([]);
-
-export function setPluginDesktopApps(apps: DesktopAppMeta[]) {
-  pluginDesktopApps.value = apps;
-}
-
 export function allDesktopApps(): DesktopAppMeta[] {
-  return [...BASE_DESKTOP_APPS, ...pluginDesktopApps.value];
+  return DESKTOP_APPS;
 }
 
 export function appMeta(key: string): DesktopAppMeta {
@@ -131,7 +75,6 @@ export function appMeta(key: string): DesktopAppMeta {
     tile: 'tile-about',
     width: 780,
     height: 560,
-    kind: 'legacy',
   };
 }
 

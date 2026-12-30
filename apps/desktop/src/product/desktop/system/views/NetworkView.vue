@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { LgIcon, LgSparkline, LgStatusPill } from '@lightguard/lightui';
-import {
-  formatRate,
-  statusLabel,
-  statusTone,
-  type PluginServerContext,
-} from '@lightguard/plugin-sdk';
+import { formatRate } from '../../../data';
+import { statusLabel, statusTone } from '../../apps';
+import type { Server } from '../../../types';
 
-const props = defineProps<{ server: PluginServerContext }>();
+const props = defineProps<{ server: Server }>();
 
 const series = computed(() => props.server.history.net.slice(-120));
 
@@ -24,7 +21,7 @@ const totalTraffic = computed(() => {
 </script>
 
 <template>
-  <div class="lgapp">
+  <div class="sys-view">
     <div class="lgapp-head">
       <div>
         <h2>网络</h2>

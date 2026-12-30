@@ -1,18 +1,7 @@
 import { mixColor } from '@lightguard/lightui';
 import type { ThemeColors, ThemeMode, ThemeName, ThemeTokens } from '@lightguard/lightui';
 
-export type AppIconKey =
-  | 'about'
-  | 'performance'
-  | 'disks'
-  | 'network'
-  | 'processes'
-  | 'connection'
-  | 'files'
-  | 'transfers'
-  | 'terminal'
-  | 'docker'
-  | 'store';
+export type AppIconKey = 'about' | 'files' | 'terminal' | 'docker';
 
 export type AppIconScheme = 'a' | 'b';
 
@@ -78,47 +67,10 @@ export const APP_GLYPHS: Record<AppIconKey, AppGlyphPart[]> = {
       d: 'M12 2.4 4 5.6v5.2c0 5 3.4 9 8 10.8 4.6-1.8 8-5.8 8-10.8V5.6l-8-3.2Zm0 4.4a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm-1.15 4.3h2.3v6.3h-2.3v-6.3Z',
     },
   ],
-  performance: [
-    {
-      d: 'M12 3.2a10.8 10.8 0 0 1 10.8 10.8H19a7 7 0 0 0-14 0H1.2A10.8 10.8 0 0 1 12 3.2Z',
-    },
-    { d: 'M12.6 13.4 18.9 6.2l1.5 1.3-5.7 6.8-2.1-.9Z' },
-    { d: 'M14.4 14a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0Z' },
-  ],
-  disks: [
-    {
-      d: 'M5.4 3.2h13.2a2.4 2.4 0 0 1 2.4 2.4v3.6a2.4 2.4 0 0 1-2.4 2.4H5.4A2.4 2.4 0 0 1 3 9.2V5.6a2.4 2.4 0 0 1 2.4-2.4Zm1 3.2h3.2a.8.8 0 0 1 0 1.6H6.4a.8.8 0 0 1 0-1.6Zm9.4 0h1a.8.8 0 0 1 0 1.6h-1a.8.8 0 0 1 0-1.6ZM5.4 12.4h13.2a2.4 2.4 0 0 1 2.4 2.4v3.6a2.4 2.4 0 0 1-2.4 2.4H5.4A2.4 2.4 0 0 1 3 18.4v-3.6a2.4 2.4 0 0 1 2.4-2.4Zm1 3.2h3.2a.8.8 0 0 1 0 1.6H6.4a.8.8 0 0 1 0-1.6Zm9.4 0h1a.8.8 0 0 1 0 1.6h-1a.8.8 0 0 1 0-1.6Z',
-    },
-  ],
-  network: [
-    { d: 'M12 8.2v3.4M12 11.6 6.6 15.5M12 11.6l5.4 3.9', mode: 'stroke', strokeWidth: 2.4 },
-    { d: 'M15.3 5.2a3.3 3.3 0 1 1-6.6 0 3.3 3.3 0 0 1 6.6 0Z' },
-    { d: 'M8.5 18.8a3.3 3.3 0 1 1-6.6 0 3.3 3.3 0 0 1 6.6 0Z' },
-    { d: 'M22.1 18.8a3.3 3.3 0 1 1-6.6 0 3.3 3.3 0 0 1 6.6 0Z' },
-  ],
-  processes: [
-    {
-      d: 'M8.2 4.6h7.6a3.6 3.6 0 0 1 3.6 3.6v7.6a3.6 3.6 0 0 1-3.6 3.6H8.2a3.6 3.6 0 0 1-3.6-3.6V8.2a3.6 3.6 0 0 1 3.6-3.6Zm1.6 4.2h4.4a1 1 0 0 1 1 1v4.4a1 1 0 0 1-1 1H9.8a1 1 0 0 1-1-1v-4.4a1 1 0 0 1 1-1Z',
-    },
-    {
-      d: 'M9.2 1.8h1.8v3.2H9.2zM13 1.8h1.8v3.2H13zM9.2 19h1.8v3.2H9.2zM13 19h1.8v3.2H13zM1.8 9.2h3.2v1.8H1.8zM1.8 13h3.2v1.8H1.8zM19 9.2h3.2v1.8H19zM19 13h3.2v1.8H19z',
-    },
-  ],
-  connection: [
-    {
-      d: 'M8 10.4a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3.1a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8Z',
-    },
-    { d: 'm11.6 12.4 8.8-8.8', mode: 'stroke', strokeWidth: 2.8 },
-    { d: 'm15.4 8.6 2.6 2.6M18 6l2.6 2.6', mode: 'stroke', strokeWidth: 2.4 },
-  ],
   files: [
     {
       d: 'M4.4 3.4h4.7c.8 0 1.5.3 2 .8l1.6 1.6h6.9a2.4 2.4 0 0 1 2.4 2.4v9.4a2.4 2.4 0 0 1-2.4 2.4H4.4A2.4 2.4 0 0 1 2 17.6V5.8a2.4 2.4 0 0 1 2.4-2.4Zm1 6.3h13.2a.8.8 0 0 1 0 1.6H5.4a.8.8 0 0 1 0-1.6Z',
     },
-  ],
-  transfers: [
-    { d: 'M9 4v13m-4-4 4 4 4-4', mode: 'stroke', strokeWidth: 2.2 },
-    { d: 'M15 20V7m-4 4 4-4 4 4', mode: 'stroke', strokeWidth: 2.2 },
   ],
   terminal: [
     {
@@ -129,12 +81,6 @@ export const APP_GLYPHS: Record<AppIconKey, AppGlyphPart[]> = {
     { d: 'M12 2.2 21 7.2l-9 5-9-5 9-5Z' },
     { d: 'M3 10.2 12 15.2l9-5v2.4l-9 5-9-5v-2.4Z' },
     { d: 'M3 15.2 12 20.2l9-5v2.4l-9 5-9-5v-2.4Z' },
-  ],
-  store: [
-    {
-      d: 'M5.2 8.2h13.6l1 11.6a1.6 1.6 0 0 1-1.6 1.8H5.8a1.6 1.6 0 0 1-1.6-1.8l1-11.6Zm3.9-1.1a2.9 2.9 0 0 1 5.8 0v1.2a.9.9 0 0 1-1.8 0V7.1a1.1 1.1 0 0 0-2.2 0v1.2a.9.9 0 0 1-1.8 0V7.1Z',
-    },
-    { d: 'M7.6 11.4h8.8v1.8H7.6zM8.6 14.8h6.8V16.6H8.6z' },
   ],
 };
 

@@ -1,6 +1,6 @@
 [package]
 name = "lightguard"
-version = "0.24.5"
+version = "0.25.0"
 description = "LightGuard - lightweight SSH server guard"
 authors = ["LightGuard"]
 edition = "2021"
@@ -43,7 +43,6 @@ tar = "0.4"
 flate2 = "1"
 fs2 = "0.4"
 getrandom = "0.3"
-zip = { version = "9", default-features = false }
 
 [dev-dependencies]
 rand = "0.10"

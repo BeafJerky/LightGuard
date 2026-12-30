@@ -1,38 +1,56 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { LgButton, LgIcon, LgStatusPill } from '@lightguard/lightui';
-import { APP_VERSION } from '../data';
-import { statusLabel, statusTone } from './apps';
-import { toast } from '../ui';
-import type { Server } from '../types';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { LgIcon, LgStatusPill } from '@lightguard/lightui';
+import { statusLabel, statusTone } from '../../apps';
+import { APP_VERSION } from '../../../data';
+import { toast } from '../../../ui';
+import type { Server } from '../../../types';
 
-const props = defineProps<{
-  server: Server;
-  session: string;
-  startedAt: string;
-}>();
+const props = defineProps<{ server: Server }>();
 
-const emit = defineEmits<{ disconnect: [] }>();
+const now = ref(Date.now());
+let timer: number | undefined;
+
+onMounted(() => {
+  timer = window.setInterval(() => (now.value = Date.now()), 30000);
+});
+
+onBeforeUnmount(() => {
+  if (timer !== undefined) window.clearInterval(timer);
+});
 
 const sessionAge = computed(() => {
-  const started = new Date(props.startedAt).getTime();
+  const started = new Date(props.server.startedAt).getTime();
   if (!Number.isFinite(started)) return '—';
-  const minutes = Math.max(0, Math.floor((Date.now() - started) / 60000));
+  const minutes = Math.max(0, Math.floor((now.value - started) / 60000));
   if (minutes < 60) return `${minutes} 分钟`;
   const hours = Math.floor(minutes / 60);
   return `${hours} 小时 ${minutes % 60} 分钟`;
 });
 
 const startedTime = computed(() => {
-  const date = new Date(props.startedAt);
-  if (!Number.isFinite(date.getTime())) return props.startedAt || '—';
+  const date = new Date(props.server.startedAt);
+  if (!Number.isFinite(date.getTime())) return props.server.startedAt || '—';
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+});
+
+const startedAtText = computed(() => {
+  const date = new Date(props.server.startedAt);
+  if (!Number.isFinite(date.getTime())) return props.server.startedAt || '—';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 });
 
 const hostKeyText = computed(() => {
   if (props.server.hostKeyState === 'new') return 'TOFU · 首次连接已记录';
   if (props.server.hostKeyState === 'known') return 'TOFU · 指纹与记录一致';
-  return '—';
+  return '尚未建立连接';
+});
+
+const encryptionText = computed(() => {
+  const encryption = props.server.encryption;
+  if (!encryption) return '—';
+  return [encryption.cipher, encryption.kex, encryption.mac].filter(Boolean).join(' · ');
 });
 
 async function copy(text: string, label: string) {
@@ -46,7 +64,7 @@ async function copy(text: string, label: string) {
 </script>
 
 <template>
-  <div class="lgapp">
+  <div class="sys-view">
     <div class="lgapp-hero">
       <span class="lgapp-hero__avatar"><LgIcon name="key" :size="22" /></span>
       <div class="lgapp-hero__text">
@@ -82,21 +100,20 @@ async function copy(text: string, label: string) {
     <div class="lgapp-section">
       <h3>会话</h3>
       <div class="lgapp-info">
-        <div class="lgapp-info__row"><span>会话 ID</span><strong class="lgapp-mono">{{ session }}</strong></div>
+        <div class="lgapp-info__row"><span>会话 ID</span><strong class="lgapp-mono">{{ server.sessionId }}</strong></div>
         <div class="lgapp-info__row"><span>目标地址</span><strong class="lgapp-mono">{{ server.ip }}:{{ server.port }}</strong></div>
         <div class="lgapp-info__row"><span>登录用户</span><strong>{{ server.user }}</strong></div>
-        <div class="lgapp-info__row"><span>启动时间</span><strong>{{ startedAt }}</strong></div>
+        <div class="lgapp-info__row"><span>启动时间</span><strong>{{ startedAtText }}</strong></div>
         <div class="lgapp-info__row"><span>客户端</span><strong>LightGuard Desktop v{{ APP_VERSION }}</strong></div>
         <div class="lgapp-info__row"><span>来源</span><strong>桌面客户端 · 本机直连</strong></div>
+        <div class="lgapp-info__row"><span>上次同步</span><strong>{{ server.lastSync }}</strong></div>
       </div>
     </div>
 
     <div class="lgapp-section">
       <h3>加密与主机密钥</h3>
       <div class="lgapp-info">
-        <div class="lgapp-info__row"><span>加密算法</span><strong class="lgapp-mono">{{ server.encryption?.cipher ?? '—' }}</strong></div>
-        <div class="lgapp-info__row"><span>密钥交换</span><strong class="lgapp-mono">{{ server.encryption?.kex ?? '—' }}</strong></div>
-        <div class="lgapp-info__row"><span>消息认证</span><strong class="lgapp-mono">{{ server.encryption?.mac ?? '—' }}</strong></div>
+        <div class="lgapp-info__row"><span>加密算法</span><strong class="lgapp-mono">{{ encryptionText }}</strong></div>
         <div class="lgapp-info__row"><span>主机密钥校验</span><strong>{{ hostKeyText }}</strong></div>
       </div>
       <div class="lgapp-fingerprint">
@@ -113,19 +130,15 @@ async function copy(text: string, label: string) {
     </div>
 
     <div class="lgapp-actions">
-      <LgButton size="small" @click="copy(session, '会话 ID')">
-        <template #icon><LgIcon name="copy" :size="14" /></template>
+      <button type="button" class="sys-btn" @click="copy(server.sessionId, '会话 ID')">
+        <LgIcon name="copy" :size="14" />
         复制会话 ID
-      </LgButton>
-      <LgButton size="small" type="error" secondary @click="emit('disconnect')">
-        <template #icon><LgIcon name="power" :size="14" /></template>
-        断开连接
-      </LgButton>
+      </button>
     </div>
 
     <p class="lgapp-note">
-      <LgIcon name="shield" :size="13" />
-      连接记录只保存会话 ID、目标地址与主机指纹等元数据，不包含口令、私钥或终端内容。
+      <LgIcon name="lock" :size="13" />
+      LightGuard 只读取系统信息。若主机指纹发生变化，连接会被阻断并要求人工确认，以防止中间人攻击；连接记录只保存会话 ID、目标地址与主机指纹等元数据，不包含口令、私钥或终端内容。
     </p>
   </div>
 </template>

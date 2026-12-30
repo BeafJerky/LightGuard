@@ -114,8 +114,9 @@ function onPointerMove(event: PointerEvent) {
 
 function stopDrag(event?: PointerEvent) {
   if (!drag || (event && event.pointerId !== drag.pointerId)) return;
-  releasePointer(drag.pointerId);
+  const pointerId = drag.pointerId;
   drag = null;
+  releasePointer(pointerId);
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', stopDrag);
   window.removeEventListener('pointercancel', stopDrag);
@@ -154,8 +155,9 @@ function onResizeMove(event: PointerEvent) {
 
 function stopResize(event?: PointerEvent) {
   if (!resizeDrag || (event && event.pointerId !== resizeDrag.pointerId)) return;
-  releasePointer(resizeDrag.pointerId);
+  const pointerId = resizeDrag.pointerId;
   resizeDrag = null;
+  releasePointer(pointerId);
   window.removeEventListener('pointermove', onResizeMove);
   window.removeEventListener('pointerup', stopResize);
   window.removeEventListener('pointercancel', stopResize);
@@ -194,13 +196,27 @@ function beginDrag(event: PointerEvent, originX: number, originY: number) {
   window.addEventListener('pointercancel', stopDrag);
 }
 
-function stopPendingRestore(event?: PointerEvent) {
-  if (!pendingRestore || (event && event.pointerId !== pendingRestore.pointerId)) return;
-  releasePointer(pendingRestore.pointerId);
+function clearPendingRestore(releaseCapture: boolean) {
+  if (!pendingRestore) return;
+  const pointerId = pendingRestore.pointerId;
   pendingRestore = null;
+  if (releaseCapture) releasePointer(pointerId);
   window.removeEventListener('pointermove', onPendingRestoreMove);
   window.removeEventListener('pointerup', stopPendingRestore);
   window.removeEventListener('pointercancel', stopPendingRestore);
+}
+
+function stopPendingRestore(event?: PointerEvent) {
+  if (!pendingRestore || (event && event.pointerId !== pendingRestore.pointerId)) return;
+  clearPendingRestore(true);
+}
+
+function onLostPointerCapture(event: PointerEvent) {
+  // 新一次捕获已生效时忽略旧手势延迟送达的事件
+  if (root.value?.hasPointerCapture?.(event.pointerId)) return;
+  if (drag?.pointerId === event.pointerId) stopDrag();
+  if (resizeDrag?.pointerId === event.pointerId) stopResize();
+  if (pendingRestore?.pointerId === event.pointerId) stopPendingRestore();
 }
 
 function onPendingRestoreMove(event: PointerEvent) {
@@ -209,7 +225,7 @@ function onPendingRestoreMove(event: PointerEvent) {
   const dy = event.clientY - pendingRestore.startY;
   if (Math.hypot(dx, dy) < DRAG_RESTORE_THRESHOLD) return;
   const { ratioX, grabY, topInset, bottomInset } = pendingRestore;
-  stopPendingRestore();
+  clearPendingRestore(false);
   const bounds = root.value?.parentElement?.getBoundingClientRect();
   emit('maximize');
   lastDragRestoreAt = performance.now();
@@ -291,6 +307,7 @@ onBeforeUnmount(() => {
     :aria-modal="false"
     tabindex="-1"
     @pointerdown="emit('focus')"
+    @lostpointercapture="onLostPointerCapture"
     @keydown="onWindowKeydown"
   >
     <template v-if="!win.maximized">

@@ -5,7 +5,6 @@ pub mod docker;
 // Task 3 会注册 drag_out_files 命令；此前底座暂未被调用。
 mod drag_out;
 pub mod guard;
-pub mod plugins;
 pub mod ssh;
 pub mod updater;
 
@@ -365,17 +364,7 @@ pub fn run() {
             app.manage(alerts.clone());
             app.manage(guard.clone());
             app.manage(ssh::state::AppState::new(config_dir, alerts.clone(), guard));
-            // 插件服务：安装目录与内置插件包来源均在本地数据目录与资源目录下。
-            let plugin_builtin_dirs = plugins::runtime::builtin_dirs(app.handle());
-            let plugin_service = std::sync::Arc::new(plugins::PluginService::new(
-                &local_root,
-                plugin_builtin_dirs,
-            ));
-            if let Err(error) = plugin_service.ensure_defaults() {
-                eprintln!("[lightguard] {error}");
-            }
-            app.manage(plugins::runtime::PluginRuntime::new(plugin_service)?);
-            // 更新命令层：在 db 与插件之后 manage，`new()` 里顺带安装 rustls ring provider。
+            // 更新命令层：在 db 之后 manage，`new()` 里顺带安装 rustls ring provider。
             app.manage(updater::UpdateService::new());
             // 上一轮遗留的活跃告警在这里结清，并向前端广播一次角标。
             alerts.startup();
@@ -504,18 +493,6 @@ pub fn run() {
             app_quit,
             app_close_ready,
             app_ready,
-            plugins::runtime::plugins_list,
-            plugins::runtime::plugins_install_builtin,
-            plugins::runtime::plugins_install_local,
-            plugins::runtime::plugins_pick_package,
-            plugins::runtime::plugins_set_enabled,
-            plugins::runtime::plugins_uninstall,
-            plugins::runtime::plugin_window_open,
-            plugins::runtime::plugin_window_context,
-            plugins::runtime::plugin_call,
-            plugins::runtime::plugin_window_close,
-            plugins::runtime::plugins_close_all,
-            plugins::runtime::plugin_rpc_respond,
             set_app_icons,
             set_window_border_color,
         ])

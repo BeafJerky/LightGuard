@@ -52,20 +52,28 @@ function mountWindow(win: DesktopWindowState) {
   return wrapper;
 }
 
-function pointerDown(el: Element, x: number, y: number) {
-  el.dispatchEvent(new PointerLike('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: y }));
+function pointerDown(el: Element, x: number, y: number, pointerId = 1) {
+  el.dispatchEvent(new PointerLike('pointerdown', { bubbles: true, button: 0, pointerId, clientX: x, clientY: y }));
 }
 
-function pointerMove(x: number, y: number) {
-  window.dispatchEvent(new PointerLike('pointermove', { bubbles: true, pointerId: 1, clientX: x, clientY: y }));
+function pointerMove(x: number, y: number, pointerId = 1) {
+  window.dispatchEvent(new PointerLike('pointermove', { bubbles: true, pointerId, clientX: x, clientY: y }));
 }
 
-function pointerUp() {
-  window.dispatchEvent(new PointerLike('pointerup', { bubbles: true, pointerId: 1 }));
+function pointerUp(pointerId = 1) {
+  window.dispatchEvent(new PointerLike('pointerup', { bubbles: true, pointerId }));
 }
 
 function doubleClick(el: Element) {
   el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+}
+
+function mockPointerCapture(root: HTMLElement) {
+  const captured = new Set<number>();
+  root.setPointerCapture = vi.fn((pointerId: number) => captured.add(pointerId));
+  root.hasPointerCapture = vi.fn((pointerId: number) => captured.has(pointerId));
+  root.releasePointerCapture = vi.fn((pointerId: number) => captured.delete(pointerId));
+  return captured;
 }
 
 afterEach(() => {
@@ -77,9 +85,7 @@ describe('DesktopWindow pointer capture', () => {
   it('captures the pointer while resizing so an iframe cannot swallow pointermove', () => {
     const wrapper = mountWindow(makeWin());
     const root = wrapper.element as HTMLElement;
-    root.setPointerCapture = vi.fn();
-    root.hasPointerCapture = vi.fn(() => true);
-    root.releasePointerCapture = vi.fn();
+    mockPointerCapture(root);
     const east = wrapper.get('.lgdesk-win__resize.is-e');
 
     pointerDown(east.element, 800, 300);
@@ -93,9 +99,7 @@ describe('DesktopWindow pointer capture', () => {
   it('captures the pointer while dragging the title bar', () => {
     const wrapper = mountWindow(makeWin());
     const root = wrapper.element as HTMLElement;
-    root.setPointerCapture = vi.fn();
-    root.hasPointerCapture = vi.fn(() => true);
-    root.releasePointerCapture = vi.fn();
+    mockPointerCapture(root);
     const bar = wrapper.get('.lgdesk-win__bar');
 
     pointerDown(bar.element, 300, 80);
@@ -106,20 +110,62 @@ describe('DesktopWindow pointer capture', () => {
     wrapper.unmount();
   });
 
-  it('captures the pointer while restoring a maximized window by dragging', () => {
+  it('keeps capture while restoring a maximized window by dragging', () => {
     vi.spyOn(performance, 'now').mockReturnValue(1000);
     const wrapper = mountWindow(makeWin({ maximized: true, restore: { x: 40, y: 60, w: 800, h: 500 } }));
     const root = wrapper.element as HTMLElement;
-    root.setPointerCapture = vi.fn();
-    root.hasPointerCapture = vi.fn(() => true);
-    root.releasePointerCapture = vi.fn();
+    mockPointerCapture(root);
     const bar = wrapper.get('.lgdesk-win__bar');
 
     pointerDown(bar.element, 720, 20);
     expect(root.setPointerCapture).toHaveBeenCalledWith(1);
     pointerMove(800, 120);
+    expect(wrapper.emitted('move')).toHaveLength(1);
+    expect(root.releasePointerCapture).not.toHaveBeenCalled();
     pointerUp();
     expect(root.releasePointerCapture).toHaveBeenCalledWith(1);
+    wrapper.unmount();
+  });
+
+  it('ignores pointer events from other pointers during resize', () => {
+    const wrapper = mountWindow(makeWin());
+    const root = wrapper.element as HTMLElement;
+    mockPointerCapture(root);
+    const east = wrapper.get('.lgdesk-win__resize.is-e');
+
+    pointerDown(east.element, 800, 300, 1);
+    pointerMove(700, 300, 2);
+    expect(wrapper.emitted('resize')).toBeUndefined();
+    pointerMove(700, 300, 1);
+    expect(wrapper.emitted('resize')).toHaveLength(1);
+    pointerMove(600, 300, 2);
+    expect(wrapper.emitted('resize')).toHaveLength(1);
+    pointerUp(2);
+    pointerMove(500, 300, 1);
+    expect(wrapper.emitted('resize')).toHaveLength(2);
+    pointerUp(1);
+    wrapper.unmount();
+  });
+
+  it('ends the gesture when pointer capture is lost unexpectedly', () => {
+    const wrapper = mountWindow(makeWin());
+    const root = wrapper.element as HTMLElement;
+    const captured = mockPointerCapture(root);
+    const east = wrapper.get('.lgdesk-win__resize.is-e');
+
+    pointerDown(east.element, 800, 300);
+    pointerMove(700, 300);
+    expect(wrapper.emitted('resize')).toHaveLength(1);
+
+    captured.delete(1);
+    root.dispatchEvent(new PointerLike('lostpointercapture', { pointerId: 1 }));
+    pointerMove(600, 300);
+    expect(wrapper.emitted('resize')).toHaveLength(1);
+
+    pointerDown(east.element, 800, 300);
+    pointerMove(650, 300);
+    expect(wrapper.emitted('resize')).toHaveLength(2);
+    pointerUp();
     wrapper.unmount();
   });
 });

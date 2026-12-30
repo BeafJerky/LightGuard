@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import type { Server } from '../../types';
 import FileTabBar from './FileTabBar.vue';
 import FilesView from './FilesView.vue';
+import TransferApp from '../../transfers/TransferApp.vue';
+import { transferStore } from '../../transfers/store';
 import { useFileTabs, type FileTab } from './useFileTabs';
 import './files.css';
 
@@ -11,6 +13,12 @@ const emit = defineEmits<{ 'close-window': [] }>();
 
 const tabs = useFileTabs(props.server);
 const rootRef = ref<HTMLElement | null>(null);
+const view = ref<'files' | 'transfers'>('files');
+const activeTransfers = computed(() => transferStore.active.value.length);
+
+provide('lg:open-app', (key: string) => {
+  if (key === 'transfers') view.value = 'transfers';
+});
 const barTarget = ref<HTMLElement | null>(null);
 
 function tabTitle(tab: FileTab): string {
@@ -97,6 +105,28 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="rootRef" class="lgfiles">
+    <nav class="files-view-switch" aria-label="文件视图">
+      <button
+        type="button"
+        :class="{ 'is-active': view === 'files' }"
+        :aria-pressed="view === 'files'"
+        @click="view = 'files'"
+      >
+        <LgIcon name="folder" :size="13" />
+        文件
+      </button>
+      <button
+        type="button"
+        :class="{ 'is-active': view === 'transfers' }"
+        :aria-pressed="view === 'transfers'"
+        @click="view = 'transfers'"
+      >
+        <LgIcon name="download" :size="13" />
+        传输
+        <span v-if="activeTransfers" class="files-view-switch__badge">{{ activeTransfers }}</span>
+      </button>
+    </nav>
+    <template v-if="view === 'files'">
     <Teleport v-if="barTarget" :to="barTarget">
       <FileTabBar
         :tabs="tabViews"
@@ -131,5 +161,72 @@ onBeforeUnmount(() => {
       :active="tab.key === tabs.activeKey.value"
       @open-tab="tabs.createTab"
     />
+    </template>
+    <div v-else class="files-transfer-view">
+      <TransferApp />
+    </div>
   </div>
 </template>
+
+<style scoped>
+.files-view-switch {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: var(--lg-border-width, 1px) solid var(--lg-border);
+  background: var(--lg-surface-2);
+}
+
+.files-view-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--lg-control-h-sm, 28px);
+  padding: 0 11px;
+  border: var(--lg-border-width, 1px) solid transparent;
+  border-radius: var(--lg-radius-sm);
+  background: transparent;
+  color: var(--lg-text-muted);
+  font: inherit;
+  font-size: var(--lg-fs-sm);
+  cursor: pointer;
+}
+
+.files-view-switch button:hover {
+  color: var(--lg-text);
+}
+
+.files-view-switch button.is-active {
+  border-color: var(--lg-border);
+  background: var(--lg-surface);
+  color: var(--lg-text);
+  font-weight: 600;
+}
+
+.files-view-switch button:focus-visible {
+  outline: 2px solid var(--lg-focus);
+  outline-offset: 1px;
+}
+
+.files-view-switch__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--lg-primary-soft);
+  color: var(--lg-primary);
+  font-family: var(--lg-font-mono);
+  font-size: var(--lg-fs-label);
+  font-weight: 600;
+}
+
+.files-transfer-view {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+</style>

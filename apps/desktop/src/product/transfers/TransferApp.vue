@@ -106,9 +106,6 @@ function emptyText(): string {
 <template>
   <div class="transfer-app">
     <header class="transfer-app__head">
-      <div class="transfer-app__heading">
-        <strong>传输</strong>
-      </div>
       <button
         type="button"
         class="transfer-app__clear"
@@ -203,9 +200,9 @@ function emptyText(): string {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
-  padding: 12px 16px 8px;
+  padding: 10px 16px 8px;
 }
 
 .transfer-app__heading {

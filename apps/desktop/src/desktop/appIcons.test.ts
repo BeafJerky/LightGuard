@@ -26,7 +26,6 @@ const expectedScheme: Record<string, 'a' | 'b'> = {
 describe('app icon glyphs', () => {
   it('provides filled glyph parts for every desktop app and bundled plugin glyph', () => {
     const glyphKeys = new Set<string>(BASE_DESKTOP_APPS.map((app) => app.glyph ?? app.key));
-    for (const bundled of ['about', 'disks', 'network']) glyphKeys.add(bundled);
     for (const key of Object.keys(APP_GLYPHS)) {
       expect(glyphKeys.has(key), key).toBe(true);
     }

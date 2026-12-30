@@ -69,7 +69,8 @@ textarea {
 
 .lg-scope .n-modal.n-card.credentials,
 .lg-scope .n-modal.n-card.new-folder,
-.lg-scope .n-modal.n-card.write-confirm {
+.lg-scope .n-modal.n-card.write-confirm,
+.lg-scope .n-modal.n-card.rs-gate {
   --lg-modal-width: var(--lg-dialog-w-md);
 }
 

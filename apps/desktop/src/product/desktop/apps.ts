@@ -1,4 +1,5 @@
 import type { AppIconKey } from '../../desktop/appIcons';
+import { DESKTOP_WINDOW_DEFAULT_HEIGHT, DESKTOP_WINDOW_DEFAULT_WIDTH } from './windowMetrics';
 import type { ServerStatus } from '../types';
 
 export type DesktopAppKey = string;
@@ -22,8 +23,8 @@ export const BASE_DESKTOP_APPS: DesktopAppMeta[] = [
     icon: 'info',
     glyph: 'about',
     tile: 'tile-about',
-    width: 920,
-    height: 620,
+    width: DESKTOP_WINDOW_DEFAULT_WIDTH,
+    height: DESKTOP_WINDOW_DEFAULT_HEIGHT,
   },
   {
     key: 'files',
@@ -32,8 +33,8 @@ export const BASE_DESKTOP_APPS: DesktopAppMeta[] = [
     icon: 'folder',
     glyph: 'files',
     tile: 'tile-files',
-    width: 920,
-    height: 600,
+    width: DESKTOP_WINDOW_DEFAULT_WIDTH,
+    height: DESKTOP_WINDOW_DEFAULT_HEIGHT,
   },
   {
     key: 'docker',
@@ -42,8 +43,8 @@ export const BASE_DESKTOP_APPS: DesktopAppMeta[] = [
     icon: 'layers',
     glyph: 'docker',
     tile: 'tile-docker',
-    width: 980,
-    height: 640,
+    width: DESKTOP_WINDOW_DEFAULT_WIDTH,
+    height: DESKTOP_WINDOW_DEFAULT_HEIGHT,
   },
   {
     key: 'terminal',
@@ -52,8 +53,18 @@ export const BASE_DESKTOP_APPS: DesktopAppMeta[] = [
     icon: 'terminal',
     glyph: 'terminal',
     tile: 'tile-terminal',
-    width: 760,
-    height: 500,
+    width: DESKTOP_WINDOW_DEFAULT_WIDTH,
+    height: DESKTOP_WINDOW_DEFAULT_HEIGHT,
+  },
+  {
+    key: 'settings',
+    title: '设置',
+    description: '远程主机、时区、DNS、SSH 与内核设置',
+    icon: 'sliders',
+    glyph: 'settings',
+    tile: 'tile-settings',
+    width: DESKTOP_WINDOW_DEFAULT_WIDTH,
+    height: DESKTOP_WINDOW_DEFAULT_HEIGHT,
   },
 ];
 

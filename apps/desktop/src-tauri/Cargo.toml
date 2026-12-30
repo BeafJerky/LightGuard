@@ -1,6 +1,6 @@
 [package]
 name = "lightguard"
-version = "0.27.0"
+version = "0.28.0"
 description = "LightGuard - lightweight SSH server guard"
 authors = ["LightGuard"]
 edition = "2021"

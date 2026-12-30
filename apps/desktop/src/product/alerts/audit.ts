@@ -1,6 +1,12 @@
 import type { AuditEntry } from '../ssh';
 
 const OP_LABELS: Record<string, string> = {
+  'system.host.update': '修改主机名/时区',
+  'system.dns.update': '修改 DNS 设置',
+  'system.ssh.update': '修改 SSH 登录策略',
+  'system.kernel.update': '修改内核参数',
+  'system.swap.create': '创建 Swap 文件',
+  'system.swap.remove': '移除 Swap 文件',
   'fs.mkdir': '新建文件夹',
   'fs.mkdir.rollback': '删除文件夹（回退）',
   'fs.rename': '重命名',

@@ -1,7 +1,7 @@
 import { mixColor } from '@lightguard/lightui';
 import type { ThemeColors, ThemeMode, ThemeName, ThemeTokens } from '@lightguard/lightui';
 
-export type AppIconKey = 'about' | 'files' | 'terminal' | 'docker';
+export type AppIconKey = 'about' | 'files' | 'terminal' | 'docker' | 'settings';
 
 export type AppIconScheme = 'a' | 'b';
 
@@ -55,6 +55,7 @@ const TILE_COLOR_TOKEN: Record<string, keyof ThemeColors> = {
   'tile-transfers': 'info',
   'tile-terminal': 'textSecondary',
   'tile-docker': 'info',
+  'tile-settings': 'accent',
   'tile-store': 'primary',
 };
 
@@ -81,6 +82,10 @@ export const APP_GLYPHS: Record<AppIconKey, AppGlyphPart[]> = {
     { d: 'M12 2.2 21 7.2l-9 5-9-5 9-5Z' },
     { d: 'M3 10.2 12 15.2l9-5v2.4l-9 5-9-5v-2.4Z' },
     { d: 'M3 15.2 12 20.2l9-5v2.4l-9 5-9-5v-2.4Z' },
+  ],
+  settings: [
+    { d: 'M4 5.2h7.2v2.2H4V5.2Zm10.2 0H20v2.2h-5.8V5.2ZM4 10.9h12.8v2.2H4v-2.2Zm15.2 0h.8v2.2h-.8v-2.2ZM4 16.6h3.4v2.2H4v-2.2Zm6.4 0H20v2.2h-9.6v-2.2Z' },
+    { d: 'M12.4 4.2h2.4v4.2h-2.4V4.2ZM7.4 9.9h2.4v4.2H7.4V9.9ZM19.2 15.6h2.4v4.2h-2.4v-4.2Z' },
   ],
 };
 

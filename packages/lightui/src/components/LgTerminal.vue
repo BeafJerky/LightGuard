@@ -43,6 +43,9 @@ let observer: ResizeObserver | null = null;
 let offData: { dispose: () => void } | null = null;
 let offResize: { dispose: () => void } | null = null;
 let frame = 0;
+let settleTimer = 0;
+// 拖拽缩放时 ResizeObserver 每帧触发；等手势停下再 fit，避免每帧 clear+重排造成闪烁。
+const RESIZE_SETTLE_MS = 120;
 
 const rendererLabel = computed(() => {
   if (webglActive.value) return 'WebGL';
@@ -61,16 +64,42 @@ function applyTheme() {
   terminal.options.fontFamily = theme.font.mono;
 }
 
-function fitSoon() {
+function cancelFitSchedule() {
   if (frame) cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(() => {
-    frame = 0;
-    try {
-      fit?.fit();
-    } catch {
-      // 容器尚未完成布局时 fit 会抛错，下一次 ResizeObserver 会补上。
-    }
-  });
+  frame = 0;
+  if (settleTimer) window.clearTimeout(settleTimer);
+  settleTimer = 0;
+}
+
+function applyFit() {
+  if (!fit || !terminal) return;
+  try {
+    const dims = fit.proposeDimensions();
+    if (!dims || !Number.isFinite(dims.cols) || !Number.isFinite(dims.rows)) return;
+    if (terminal.cols === dims.cols && terminal.rows === dims.rows) return;
+    // 不调用 FitAddon.fit()：它在 resize 前会主动 clear 渲染器，连续缩放时会把画面闪白。
+    terminal.resize(dims.cols, dims.rows);
+  } catch {
+    // 容器尚未完成布局时测量会失败，下一次 ResizeObserver 会补上。
+  }
+}
+
+function fitSoon(options: { immediate?: boolean } = {}) {
+  cancelFitSchedule();
+  const schedule = () => {
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      applyFit();
+    });
+  };
+  if (options.immediate) {
+    schedule();
+    return;
+  }
+  settleTimer = window.setTimeout(() => {
+    settleTimer = 0;
+    schedule();
+  }, RESIZE_SETTLE_MS);
 }
 
 function dropWebgl() {
@@ -105,7 +134,7 @@ function syncRenderer() {
   } else {
     dropWebgl();
   }
-  fitSoon();
+  fitSoon({ immediate: true });
 }
 
 function focusTerminal() {
@@ -164,7 +193,7 @@ onMounted(() => {
   terminal.textarea?.addEventListener('focus', onFocus);
   terminal.textarea?.addEventListener('blur', onBlur);
 
-  fitSoon();
+  fitSoon({ immediate: true });
   syncRenderer();
 
   if (typeof ResizeObserver !== 'undefined') {
@@ -174,7 +203,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  if (frame) cancelAnimationFrame(frame);
+  cancelFitSchedule();
   observer?.disconnect();
   observer = null;
   offData?.dispose();
@@ -195,7 +224,7 @@ watch(
   () => scope?.value.theme.id,
   () => {
     applyTheme();
-    fitSoon();
+    fitSoon({ immediate: true });
     nextTick(() => terminal?.refresh(0, terminal.rows - 1));
   },
 );

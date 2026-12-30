@@ -6,6 +6,7 @@ pub mod docker;
 mod drag_out;
 pub mod guard;
 pub mod ssh;
+mod system_settings;
 pub mod updater;
 
 #[cfg(test)]
@@ -418,6 +419,8 @@ pub fn run() {
             alerts::commands::alerts_ignore,
             alerts::commands::alerts_mute,
             alerts::notify::notify_test,
+            system_settings::system_settings_get,
+            system_settings::system_settings_apply,
             ssh::commands::ssh_connect,
             ssh::commands::ssh_reconnect,
             ssh::commands::ssh_snapshot,
